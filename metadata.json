@@ -1,0 +1,6 @@
+{
+  "name": "Remix Latch — Chrome Tab, Website \u0026 Profile Lock",
+  "description": "100% client-side Manifest V3 Chrome extension and interactive simulator with Liquid Glass lock UI, Master Password or per-site PINs, custom wallpapers, auto site-color glow checkerboards, media silencing, and anti-tamper protection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

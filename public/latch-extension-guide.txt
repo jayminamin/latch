@@ -1,0 +1,250 @@
+================================================================================
+LATCH — CHROME TAB, WEBSITE & PROFILE LOCK
+Complete Guide, Architecture, Features & Audience Overview
+================================================================================
+
+Format: Chrome Extension (Manifest V3)
+Execution Model: 100% Client-Side · Zero External Servers · Zero Telemetry
+Shortcut: Alt+Shift+L (Instant Lock All)
+
+
+1. WHAT LATCH IS
+--------------------------------------------------------------------------------
+Latch is a 100% client-side Chrome extension (Manifest V3) that locks
+individual browser tabs, specific websites, URL paths, your entire Chrome
+profile on startup, Latch's own settings, and chrome://extensions behind a
+Liquid Glass lock screen.
+
+Unlike simple page-overlay blockers, Latch intercepts Chrome tab and window
+lifecycle events, halts background activity and playing media before locking,
+and hashes every password and recovery answer locally inside your browser using
+the Web Crypto API (96-bit random salt + SHA-256).
+
+
+2. WHAT LATCH DOES — CORE CAPABILITIES
+--------------------------------------------------------------------------------
+01. Domain, Wildcard & Exact URL Locking
+    - Lock entire domains (e.g. youtube.com, mail.google.com, chase.com)
+    - Lock all subdomains using wildcards (e.g. *.reddit.com)
+    - Lock sensitive sub-paths only (e.g. github.com/settings/tokens)
+    - Add "Always Open" exceptions so useful sub-tools stay unlocked
+      (e.g. lock youtube.com while keeping music.youtube.com open, or lock a
+      domain while allowing /messages)
+
+02. Three Dedicated Access Guards
+    - Chrome Profile Lock on Startup: Minimizes and suspends all main browser
+      windows behind a standalone password window whenever Chrome launches.
+      Also mutes/pauses media across background windows until unlocked.
+    - Extension Settings Lock: Requires authentication before opening Latch
+      Settings and relocks automatically after its configured idle timeout.
+    - chrome://extensions Admin Guard: Redirects chrome://extensions to your
+      lock screen to deter casual disabling or tampering.
+    - Each guard supports either the Master Password or an independent Custom
+      Password (4+ chars), plus its own inactivity timer, color, and stealth
+      setting.
+
+03. Full Tab Suspension & Media Silencing
+    - When "Pause tab activity & silence audio when locked" is enabled:
+      * Halts page loading via window.stop()
+      * Cancels active text-to-speech via window.speechSynthesis.cancel()
+      * Pauses all <video> and <audio> elements across frames
+      * Stops active WebRTC / MediaStream tracks
+      * Mutes the tab via chrome.tabs.update({ muted: true })
+
+04. Smart Inactivity Timers, Fixed 15-Min Passes & Panic Lock
+    - Global and per-site inactivity timers (Never, or 1–60 minutes).
+    - Activity heartbeat (activity.js) keeps unlocked sites open automatically
+      while you scroll, type, move the pointer, or play HTML5 video/audio.
+    - "Unlock for 15 min" toggle on the lock screen or popup grants a strict,
+      fixed 15-minute pass that browsing activity never extends.
+    - Auto-lock on OS sleep / screen lock (via chrome.idle) immediately clears
+      active unlock grants when your computer sleeps, closes its lid, or locks.
+    - "Lock newly opened tabs for rules" ensures opening a protected domain in
+      a new tab locks that tab even if another tab is already unlocked.
+    - Panic shortcut (Alt+Shift+L) locks and silences all open tabs at once.
+
+05. Stealth Mode ("Hide Title & Domain")
+    - Replaces locked tab titles with "Locked Tab" and masks the domain on the
+      lock screen and toolbar popup behind "Protected Tab".
+    - Can be applied globally, overridden per rule, or toggled immediately on
+      the lock screen with one click (no password required to hide).
+
+06. 100% Local Cryptography, Offline Recovery & Portable Backups
+    - Master Password (4+ characters) and optional per-site Custom Passwords
+      (4+ characters). Master Password always works as a universal fallback for
+      custom-password sites.
+    - Two locally hashed Recovery Questions (case-insensitive, trimmed) allow
+      resetting your Master Password or a Custom Password 100% offline.
+    - Export and import your complete setup (rules, password hashes, recovery
+      questions, theme, and security settings) as a portable .json backup file.
+
+
+3. HOW LATCH WORKS — 4-STAGE LOCAL PIPELINE
+--------------------------------------------------------------------------------
+Stage 01 — Tab, Profile & Activity Listeners (activity.js · background.js)
+  Monitors tab creation, URL updates, window focus, Chrome startup, OS idle /
+  screen-lock events, and in-page user activity or media playback.
+
+Stage 02 — Suspension & Access Guard Engine (background.js · chrome.scripting)
+  Checks Profile Lock, Extension Settings Lock, chrome://extensions Guard,
+  manual tab locks, and URL rules; halts media/scripts before redirecting.
+
+Stage 03 — Local Web Crypto & Grant Store (crypto.js · chrome.storage)
+  Stores salted SHA-256 hashes in chrome.storage.local and temporary session
+  unlock grants in chrome.storage.session. Uses constant-time verification.
+
+Stage 04 — Liquid Glass Lock Gate & Stealth Cloaking (lock.html · lock.js)
+  Renders the customizable lock screen using site favicon colors or your
+  accent color, applies layout/pattern/scale preferences, and masks tab titles.
+
+
+4. VISUAL CUSTOMIZATION & LOCK SCREEN STUDIO
+--------------------------------------------------------------------------------
+- Themes: Light (warm paper) and Dark (matte charcoal).
+- Accent Colors: Terracotta (#E07A4B), Warm Sand, Sage, Crimson, Slate, Iris,
+  or any custom hex color—with optional "Use accent color only on locked pages".
+- Auto Site-Color Glow: Automatically extracts dominant colors from known
+  palettes or the locked site's favicon, with Soft/Vivid intensity and toggleable
+  animated orb drift.
+- 8 Lock Screen Layouts:
+  1. Command Bar (compact horizontal bar at bottom)
+  2. Frosted Halo (centered glass card)
+  3. Split Horizon (asymmetric gradient & matte pane)
+  4. Spotlight (frameless minimal inputs over gradient)
+  5. Side Sheet (full-height right frosted panel)
+  6. Corner Dock (upper-left label, lower-right unlock card)
+  7. Top Strip (slim top frosted ribbon)
+  8. Gradient Card (matte card with inset gradient header)
+- 9 Backdrop Textures (0%–100% opacity): None, Film Grain, Architectural Grid,
+  Dot Matrix, Diagonal Lines, Crosshatch, Concentric Rings, Plus Grid,
+  Topographic Waves.
+- Large Phone-Style Lock Screen Clock (time + date) and 50%–250% UI Scale.
+
+
+5. WHO LATCH IS SUITABLE FOR
+--------------------------------------------------------------------------------
+A. Shared & Family Laptops
+   Why it fits: Keep Gmail, banking portals (e.g. chase.com), WhatsApp Web,
+   and personal documents protected when partners, kids, or guests borrow your
+   laptop—without signing out or juggling separate OS user accounts.
+   Recommended setup:
+   - Site Rules: mail.google.com, chase.com, web.whatsapp.com
+   - Idle Auto-Lock: 5 min inactivity + Lock on OS screen lock
+   - Access Guards: Profile Lock on Startup + Settings Lock enabled
+   - Stealth Mode: Hide title & domain on banking and mail rules
+
+B. Remote Workers, Consultants & Presenters
+   Why it fits: Prevents embarrassing or confidential tab leaks during Zoom,
+   Google Meet, or Teams screen-shares, and protects your browser instantly
+   when stepping away in cafés, airports, or coworking spaces.
+   Recommended setup:
+   - Panic Shortcut: Alt+Shift+L to lock and mute all tabs in 1 keystroke
+   - Media Control: Pause tab activity & silence audio on lock enabled
+   - Stealth Cloaking: Global Hide Title & Domain ("Locked Tab")
+   - New Tabs: Lock newly opened tabs for rules enabled
+
+C. Students & Deep-Focus Builders
+   Why it fits: Adds deliberate password friction to time-sink feeds
+   (youtube.com, x.com, reddit.com) without cutting off essential study tools
+   or background music.
+   Recommended setup:
+   - Rule + Exception: Lock youtube.com with Exception music.youtube.com
+   - Break Pass: Use "Unlock for 15 min" for strict, timed breaks
+   - Extension Guard: Password-protect chrome://extensions enabled
+   - Tamper Lock: Optional OS-level force_installed policy
+
+D. Privacy-First & Offline-Only Users
+   Why it fits: Built for users who refuse cloud-synced password extensions.
+   Zero external APIs, zero analytics, plain inspectable Manifest V3 source,
+   and 100% local salted SHA-256 hashing.
+   Recommended setup:
+   - Network Calls: Zero external backend dependencies
+   - Cryptography: 96-bit salt + SHA-256 + constant-time verify
+   - Recovery: 2 locally hashed Recovery Questions
+   - Portability: Local .json Backup & Restore
+
+E. IT Admins & Managed Workstations
+   Why it fits: Ideal for kiosk stations, shared office computers, or strict
+   self-managed setups where preventing extension removal is required.
+   Recommended setup:
+   - Packaging: Pack as .crx and serve update.xml locally or internally
+   - Policy Exports: Built-in generators for Windows (.reg), macOS (.plist),
+     and Linux (managed .json) Chrome ExtensionSettings policies
+   - Admin Guard: Dedicated Custom PIN for Settings & chrome://extensions
+   - Profile Lock: Suspend all Chrome windows behind a password on startup
+
+
+6. EXTENSION FILES & CHROME PERMISSIONS
+--------------------------------------------------------------------------------
+Bundle Files:
+- manifest.json      Manifest V3 config, permissions, and Alt+Shift+L command
+- background.js      Tab/window listeners, media suspension, Profile Lock, alarms
+- crypto.js          Salted SHA-256 hashing, URL pattern & exception matcher
+- activity.js        Page activity & HTML5 media playback heartbeat
+- lock.html / .js    Liquid Glass lock screen, 8 layouts, recovery & stealth UI
+- popup.html / .js   Toolbar popup ("Lock this tab", "Lock All", "Lock Profile")
+- options.html / .js Full Settings console, OS policy builder & Backup/Restore
+
+Permissions Explained:
+- tabs               Check active tab URLs against rules, mute & redirect on lock
+- storage            Save hashed config (local) and temporary grants (session)
+- idle               Detect OS sleep / screen lock for immediate relocking
+- scripting          Pause <video>/<audio>, stop streams & scripts on lock
+- alarms             Run reliable MV3 checks for idle & 15-min timers
+
+
+7. STANDARD UNPACKED VS. OS-LEVEL REMOVAL LOCK
+--------------------------------------------------------------------------------
+Standard Unpacked Mode:
+- Setup: 30 seconds (unzip folder -> chrome://extensions -> Load unpacked).
+- Protects all tabs, sessions, Settings, and chrome://extensions in your profile.
+- chrome://extensions can be guarded with a password, though Chrome still allows
+  toggling/removing an unpacked Developer Mode extension if someone bypasses
+  into another Chrome profile or deletes the folder.
+
+OS-Level Policy Mode (.crx + ExtensionSettings Policy):
+- Chrome only permits "force_installed" policy locking for packed .crx
+  extensions paired with an update.xml feed.
+- Latch generates update.xml plus ready-to-use OS policy templates:
+  * Windows: latch-windows-policy.reg
+    (HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome -> ExtensionSettings)
+  * macOS: com.google.Chrome.plist
+    (/Library/Managed Preferences/com.google.Chrome.plist)
+  * Linux: latch-linux-policy.json
+    (/etc/opt/chrome/policies/managed/latch-linux-policy.json)
+- Once applied and Chrome restarts, Chrome displays "Installed by your
+  organization" and grays out both the Remove button and Disable toggle.
+
+
+8. EMERGENCY RECOVERY SCENARIOS
+--------------------------------------------------------------------------------
+- Forgot a site's Custom Password (but know Master Password):
+  Enter your Master Password directly into the site's lock screen—it always
+  works as a fallback.
+- Forgot Master Password (know Recovery Questions):
+  Click "Forgot password?" on any lock screen and answer your 2 Recovery
+  Questions to reset your password offline.
+- Forgot everything (OS-Level Removal Lock NOT active):
+  Remove Latch from chrome://extensions (or via a secondary profile / deleting
+  the unpacked folder on disk) to wipe local hashes and reinstall fresh.
+- Forgot everything (OS-Level Removal Lock IS active):
+  First delete the OS Chrome policy (Windows Registry Editor as Admin,
+  sudo rm on macOS .plist, or sudo rm on Linux managed .json), restart Chrome,
+  then remove and reinstall Latch cleanly.
+
+
+9. QUICK START — 5 STEPS
+--------------------------------------------------------------------------------
+1. Download the Manifest V3 package (.zip) — or configure your rules, guards,
+   and theme inside the Live Studio first before exporting.
+2. Unzip to a permanent folder, open chrome://extensions, turn on Developer
+   mode, and click "Load unpacked" on that folder.
+3. Complete first-run setup by setting a Master Password (4+ chars) and two
+   Recovery Questions.
+4. Open Extension Settings to turn on site rules, set auto-lock timers, or
+   enable Profile Lock & Admin Guard.
+5. Export a .json Backup from Help/Security. When updating Latch later,
+   overwrite the same folder and click Reload on chrome://extensions to keep all
+   saved passwords, rules, and theme settings intact.
+
+================================================================================
