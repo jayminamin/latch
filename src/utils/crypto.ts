@@ -366,6 +366,67 @@ export function getWashedLogoColors(accentHex = '#E07A4B'): { bg: string; fg: st
   return { bg, fg: getContrastText(bg) };
 }
 
+export interface DarkBgPreset {
+  id: string;
+  name: string;
+  bg: string;
+  surface: string;
+  surface2: string;
+}
+
+export const DARK_BG_PRESETS: DarkBgPreset[] = [
+  { id: 'charcoal', name: 'Charcoal', bg: '#18191C', surface: '#222429', surface2: '#2B2D33' },
+  { id: 'obsidian', name: 'Obsidian', bg: '#0D0E10', surface: '#16181C', surface2: '#1F2228' },
+  { id: 'midnight', name: 'Midnight', bg: '#0F1520', surface: '#17202F', surface2: '#202C3F' },
+  { id: 'espresso', name: 'Espresso', bg: '#1A1614', surface: '#25201D', surface2: '#312B27' },
+  { id: 'pine', name: 'Deep Pine', bg: '#121A17', surface: '#1B2621', surface2: '#25332D' },
+  { id: 'plum', name: 'Plum Slate', bg: '#18141F', surface: '#231E2D', surface2: '#2E283B' },
+];
+
+export function resolveDarkBgPalette(hex?: string | null): DarkBgPreset {
+  const raw = (hex || '').trim().toUpperCase();
+  const normalized = raw.startsWith('#') ? raw : /^[0-9A-F]{6}$/.test(raw) ? `#${raw}` : '';
+  if (!/^#[0-9A-F]{6}$/.test(normalized)) {
+    return DARK_BG_PRESETS[0];
+  }
+  const preset = DARK_BG_PRESETS.find((p) => p.bg.toUpperCase() === normalized);
+  if (preset) return preset;
+
+  const clean = normalized.slice(1);
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+  const surface = (
+    luminance > 0.55
+      ? mixHex(normalized, '#000000', 0.06)
+      : mixHex(normalized, '#FFFFFF', 0.055)
+  ).toUpperCase();
+  const surface2 = (
+    luminance > 0.55
+      ? mixHex(normalized, '#000000', 0.12)
+      : mixHex(normalized, '#FFFFFF', 0.105)
+  ).toUpperCase();
+
+  return {
+    id: 'custom',
+    name: normalized,
+    bg: normalized,
+    surface,
+    surface2,
+  };
+}
+
+export function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return `rgba(34, 36, 41, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export function formatDurationCompact(ms: number): string {
   if (ms <= 0) return '00:00';
   const totalSec = Math.ceil(ms / 1000);

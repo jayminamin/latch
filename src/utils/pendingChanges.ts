@@ -30,6 +30,7 @@ export type RuleField =
   | 'exceptions';
 export type AppearanceField =
   | 'theme'
+  | 'darkBgColor'
   | 'accentColor'
   | 'useAccentOnly'
   | 'glowIntensity'
@@ -253,6 +254,8 @@ export function isAppearanceFieldEdited(
   switch (field) {
     case 'theme':
       return saved.theme !== draft.theme;
+    case 'darkBgColor':
+      return normHex(saved.darkBgColor || '#18191C') !== normHex(draft.darkBgColor || '#18191C');
     case 'accentColor':
       return normHex(saved.accentColor) !== normHex(draft.accentColor);
     case 'useAccentOnly':
@@ -464,6 +467,14 @@ export function summarizePendingChanges(
       detail: draft.appearance.theme === 'dark' ? 'Dark' : 'Light',
     });
   }
+  if (isAppearanceFieldEdited(saved.appearance, draft.appearance, 'darkBgColor')) {
+    items.push({
+      id: 'app-dark-bg',
+      section: 'Theme',
+      label: 'Background Color',
+      detail: (draft.appearance.darkBgColor || '#18191C').toUpperCase(),
+    });
+  }
   if (isAppearanceFieldEdited(saved.appearance, draft.appearance, 'accentColor')) {
     items.push({
       id: 'app-accent',
@@ -513,11 +524,21 @@ export function summarizePendingChanges(
     });
   }
   if (isAppearanceFieldEdited(saved.appearance, draft.appearance, 'lockLayout')) {
+    const layoutLabels: Record<string, string> = {
+      'glass-card': 'Frosted Card',
+      'editorial-split': 'Split Card',
+      'minimal-spotlight': 'Minimal',
+      'compact-bar': 'Bottom Bar',
+      'side-sheet': 'Side Panel',
+      'corner-dock': 'Corner Card',
+      'top-ribbon': 'Top Bar',
+      'inset-banner': 'Banner Card',
+    };
     items.push({
       id: 'app-layout',
       section: 'Theme',
       label: 'Lock Screen Layout',
-      detail: draft.appearance.lockLayout,
+      detail: layoutLabels[draft.appearance.lockLayout] || draft.appearance.lockLayout,
     });
   }
   if (isAppearanceFieldEdited(saved.appearance, draft.appearance, 'showLockClock')) {

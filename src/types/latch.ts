@@ -56,6 +56,7 @@ export type RuleStealthMode = 'default' | 'hide' | 'show';
 
 export interface AppearanceConfig {
   theme: ThemeMode;
+  darkBgColor?: string;
   glowIntensity: 'soft' | 'vivid';
   animateGlow: boolean;
   accentColor: string;

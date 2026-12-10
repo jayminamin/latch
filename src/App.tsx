@@ -37,6 +37,7 @@ import {
   isSetupComplete,
   isUnlockGrantValid,
   resolveAutoSiteColors,
+  resolveDarkBgPalette,
   resolveEffectiveIdleMinutes,
 } from './utils/crypto';
 import { ChromeSimulator } from './components/ChromeSimulator';
@@ -234,6 +235,7 @@ export default function App() {
             auth: normalizedAuth,
             appearance: {
               theme: parsed.appearance.theme === 'light' ? 'light' : 'dark',
+              darkBgColor: resolveDarkBgPalette(parsed.appearance.darkBgColor).bg,
               glowIntensity:
                 parsed.appearance.glowIntensity === 'soft' ? 'soft' : 'vivid',
               animateGlow: parsed.appearance.animateGlow !== false,
@@ -384,8 +386,19 @@ export default function App() {
       : state.appearance;
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', activeAppearance.theme === 'dark');
-  }, [activeAppearance.theme]);
+    const isDark = activeAppearance.theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    if (isDark) {
+      const palette = resolveDarkBgPalette(activeAppearance.darkBgColor);
+      document.documentElement.style.setProperty('--latch-bg', palette.bg);
+      document.documentElement.style.setProperty('--latch-surface', palette.surface);
+      document.documentElement.style.setProperty('--latch-surface-2', palette.surface2);
+    } else {
+      document.documentElement.style.removeProperty('--latch-bg');
+      document.documentElement.style.removeProperty('--latch-surface');
+      document.documentElement.style.removeProperty('--latch-surface-2');
+    }
+  }, [activeAppearance.theme, activeAppearance.darkBgColor]);
 
   useEffect(() => {
     const accent = activeAppearance.accentColor || '#E07A4B';
@@ -1144,6 +1157,7 @@ export default function App() {
         },
         appearance: {
           theme: rawApp.theme === 'light' ? 'light' : 'dark',
+          darkBgColor: resolveDarkBgPalette(rawApp.darkBgColor).bg,
           glowIntensity: rawApp.glowIntensity === 'soft' ? 'soft' : 'vivid',
           animateGlow: rawApp.animateGlow !== false,
           accentColor:

@@ -487,7 +487,7 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
               {
                 term: 'Lock Screen Layout & Scale',
                 detail:
-                  'Picks one of 8 lock screen layouts (Frosted Halo, Split Horizon, Spotlight, Command Bar, Side Sheet, Corner Dock, Top Strip, Gradient Card) and scales UI size from 50% to 250%.',
+                  'Picks one of 8 lock screen layouts (Frosted Card, Split Card, Minimal, Bottom Bar, Side Panel, Corner Card, Top Bar, Banner Card) and scales UI size from 50% to 250%.',
               },
               {
                 term: 'Large clock on lock screen',

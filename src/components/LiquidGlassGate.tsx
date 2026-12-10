@@ -12,6 +12,8 @@ import {
   deriveSiteColors,
   extractDomain,
   getContrastText,
+  hexToRgba,
+  resolveDarkBgPalette,
   verifySecret,
 } from '../utils/crypto';
 import { MinutesInput } from './MinutesInput';
@@ -179,6 +181,10 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
   }, [showClock]);
 
   const isDark = appearance.theme === 'dark';
+  const darkPalette = resolveDarkBgPalette(appearance.darkBgColor);
+  const gateRootStyle: React.CSSProperties = {
+    backgroundColor: isDark ? darkPalette.bg : '#F3F1EC',
+  };
   const rawLayout = appearance.lockLayout || 'glass-card';
   const layout =
     mode === 'profile'
@@ -493,7 +499,7 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
           <div
             className="absolute inset-x-0 bottom-0 h-[50%]"
             style={{
-              background: 'linear-gradient(to top, #18191C 22%, transparent 100%)',
+              background: `linear-gradient(to top, ${darkPalette.bg} 22%, transparent 100%)`,
             }}
           />
         </>
@@ -520,50 +526,58 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
     </div>
   );
 
-  const renderLockClock = (align: 'center' | 'left' = 'center', largeHero = false) => {
-    if (!showClock) return null;
+  const formatClockParts = () => {
     const timeStr = nowClock.toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
     });
-    const dateStr = nowClock.toLocaleDateString([], {
-      weekday: 'long',
-      month: 'short',
-      day: 'numeric',
-    });
+    const weekdayStr = nowClock.toLocaleDateString([], { weekday: 'long' });
+    const monthDayStr = nowClock.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const fullDateStr = `${weekdayStr}, ${monthDayStr}`;
+    return { timeStr, weekdayStr, monthDayStr, fullDateStr };
+  };
+
+  const renderLockClock = (
+    align: 'center' | 'left' | 'right' = 'center',
+    largeHero = false
+  ) => {
+    if (!showClock) return null;
+    const { timeStr, fullDateStr } = formatClockParts();
     return (
       <div
         className={`select-none ${
-          align === 'center' ? 'text-center' : 'text-left'
+          align === 'center'
+            ? 'text-center'
+            : align === 'right'
+              ? 'text-right'
+              : 'text-left'
         }`}
       >
         <div
-          className={`font-display font-semibold tracking-tight tabular-nums whitespace-nowrap leading-[0.96] ${
+          className={`font-display font-bold tracking-[-0.04em] tabular-nums whitespace-nowrap leading-[0.94] ${
             desktopLayout
               ? largeHero
-                ? 'text-[104px]'
-                : 'text-[78px]'
+                ? 'text-[88px]'
+                : 'text-[74px]'
               : compact
                 ? largeHero
-                  ? 'text-6xl sm:text-[68px]'
-                  : 'text-5xl sm:text-[60px]'
+                  ? 'text-[56px] sm:text-[66px]'
+                  : 'text-[48px] sm:text-[58px]'
                 : largeHero
-                  ? 'text-7xl sm:text-[92px] md:text-[104px]'
-                  : 'text-6xl sm:text-[78px]'
+                  ? 'text-[64px] sm:text-[78px] md:text-[88px]'
+                  : 'text-[56px] sm:text-[68px] md:text-[74px]'
           }`}
         >
           {timeStr}
         </div>
         <div
-          className={`font-medium mt-2 ${
-            desktopLayout ? 'text-base' : compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'
+          className={`font-medium tracking-[0.01em] mt-2.5 ${
+            desktopLayout ? 'text-[15px]' : compact ? 'text-xs' : 'text-sm sm:text-[15px]'
           } ${
-            isDark
-              ? 'text-[#F2ECE4]/90 drop-shadow-[0_1px_12px_rgba(0,0,0,0.45)]'
-              : 'text-[#18191C]/88 drop-shadow-[0_1px_12px_rgba(255,255,255,0.55)]'
+            isDark ? 'text-[#F2ECE4]/70' : 'text-[#18191C]/65'
           }`}
         >
-          {dateStr}
+          {fullDateStr}
         </div>
       </div>
     );
@@ -572,9 +586,10 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
   if (coverOnly) {
     return (
       <div
+        style={gateRootStyle}
         className={`relative w-full h-full flex flex-col items-center justify-center overflow-hidden select-none transition-colors duration-300 ${
           compact ? 'min-h-[340px] p-5' : 'min-h-[500px] p-8'
-        } ${isDark ? 'bg-[#18191C] text-[#F2ECE4]' : 'bg-[#F3F1EC] text-[#18191C]'}`}
+        } ${isDark ? 'text-[#F2ECE4]' : 'text-[#18191C]'}`}
       >
         {renderGradientBackdrop()}
         <div
@@ -610,16 +625,20 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
 
     return (
       <div
+        style={gateRootStyle}
         className={`relative w-full h-full flex items-center justify-center overflow-hidden select-none transition-colors duration-300 ${
           compact ? 'min-h-[340px] p-5' : 'min-h-[500px] p-8'
-        } ${isDark ? 'bg-[#18191C] text-[#F2ECE4]' : 'bg-[#F3F1EC] text-[#18191C]'}`}
+        } ${isDark ? 'text-[#F2ECE4]' : 'text-[#18191C]'}`}
       >
         {renderGradientBackdrop()}
         <div
-          style={scaleStyle}
+          style={{
+            ...scaleStyle,
+            backgroundColor: isDark ? hexToRgba(darkPalette.surface, 0.85) : undefined,
+          }}
           className={`relative z-10 w-full max-w-[380px] rounded-[28px] px-7 py-7 border backdrop-blur-2xl ${
             isDark
-              ? 'bg-[#222429]/85 border-[#F2ECE4]/12 shadow-[0_24px_64px_rgba(0,0,0,0.48)]'
+              ? 'border-[#F2ECE4]/12 shadow-[0_24px_64px_rgba(0,0,0,0.48)]'
               : 'bg-white/82 border-white shadow-[0_24px_70px_rgba(24,25,28,0.08)]'
           } ${shaking ? 'animate-latch-shake' : ''}`}
         >
@@ -853,7 +872,7 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
   const renderModePill = () =>
     needsInitialMaster ? null : (
       <span
-        className={`shrink-0 mr-2.5 px-2 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider ${
+        className={`shrink-0 mr-1 px-2 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider ${
           isDark
             ? 'bg-[#F2ECE4]/[0.08] text-[#9397A1]'
             : 'bg-[#18191C]/[0.06] text-[#6D7078]'
@@ -991,44 +1010,39 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
 
   const renderSplitPasswordField = (
     shellClass?: string,
-    eyeClass?: string,
-    large = false
+    large = false,
+    shellStyle?: React.CSSProperties
   ) => (
-    <div className="flex items-stretch gap-1">
-      <div
-        className={
-          shellClass ||
-          `flex-1 min-w-0 flex items-center rounded-l-full rounded-r-[6px] transition-all duration-300 ${
-            errorGlow ? 'ring-1 ring-inset ring-red-500/65 shadow-[0_0_16px_rgba(239,68,68,0.22)] ' : ''
-          }${
-            isDark
-              ? 'bg-[#F2ECE4]/[0.08] focus-within:bg-[#F2ECE4]/[0.13]'
-              : 'bg-[#18191C]/[0.045] focus-within:bg-[#18191C]/[0.075]'
-          }`
-        }
-      >
-        {renderCredentialInput(
-          `flex-1 min-w-0 bg-transparent pl-5 pr-2 ${
-            large ? 'py-4 text-[15px]' : 'py-3.5 text-sm'
-          } outline-none`
-        )}
-        {renderModePill()}
-      </div>
-
+    <div
+      style={shellStyle}
+      className={
+        shellClass ||
+        `w-full flex items-center rounded-full transition-all duration-300 ${
+          errorGlow ? 'ring-1 ring-inset ring-red-500/65 shadow-[0_0_16px_rgba(239,68,68,0.22)] ' : ''
+        }${
+          isDark
+            ? 'bg-[#F2ECE4]/[0.08] focus-within:bg-[#F2ECE4]/[0.13]'
+            : 'bg-[#18191C]/[0.045] focus-within:bg-[#18191C]/[0.075]'
+        }`
+      }
+    >
+      {renderCredentialInput(
+        `flex-1 min-w-0 bg-transparent pl-5 pr-2 ${
+          large ? 'py-4 text-[15px]' : 'py-3.5 text-sm'
+        } outline-none`
+      )}
+      {renderModePill()}
       <button
         type="button"
         onClick={() => setShowSecret((s) => !s)}
         aria-label={showSecret ? 'Hide password' : 'Show password'}
-        className={
-          eyeClass ||
-          `${
-            large ? 'w-16' : 'w-14'
-          } shrink-0 rounded-r-full rounded-l-[6px] flex items-center justify-center transition-colors cursor-pointer ${
-            isDark
-              ? 'bg-[#F2ECE4]/[0.08] text-[#9397A1] hover:bg-[#F2ECE4]/[0.13] hover:text-[#F2ECE4]'
-              : 'bg-[#18191C]/[0.045] text-[#6D7078] hover:bg-[#18191C]/[0.08] hover:text-[#18191C]'
-          }`
-        }
+        className={`pl-2 pr-4 ${
+          large ? 'py-4' : 'py-3.5'
+        } shrink-0 rounded-r-full flex items-center justify-center transition-colors cursor-pointer ${
+          isDark
+            ? 'text-[#9397A1] hover:text-[#F2ECE4]'
+            : 'text-[#6D7078] hover:text-[#18191C]'
+        }`}
       >
         {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
       </button>
@@ -1062,122 +1076,122 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
     </button>
   );
 
-  // 2. Editorial Split Horizon Layout
+  // 2. Editorial Split Card Layout (Two-column gradient showcase + matte unlock controls)
   if (layout === 'editorial-split') {
+    const {
+      timeStr: splitTime,
+      weekdayStr: splitWeekday,
+      monthDayStr: splitMonthDay,
+    } = formatClockParts();
     return (
       <div
-        className={`relative w-full h-full grid ${
-          desktopLayout ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'
-        } overflow-hidden select-none transition-colors duration-300 ${
-          compact ? 'min-h-[340px]' : 'min-h-[500px]'
-        } ${isDark ? 'bg-[#18191C] text-[#F2ECE4]' : 'bg-[#F3F1EC] text-[#18191C]'}`}
+        style={gateRootStyle}
+        className={`relative w-full h-full flex items-center justify-center overflow-hidden select-none transition-colors duration-300 ${
+          compact ? 'min-h-[340px] p-4 sm:p-5' : 'min-h-[500px] p-6 sm:p-8'
+        } ${isDark ? 'text-[#F2ECE4]' : 'text-[#18191C]'}`}
       >
-        <div
-          className={`relative flex items-center ${
-            desktopLayout ? 'p-12' : 'p-8 sm:p-12'
-          } overflow-hidden min-h-[150px]`}
-        >
-          {renderGradientBackdrop()}
-          <div
-            className={`relative z-10 py-4 min-w-0 max-w-full space-y-4 ${
-              isUnlocking ? 'animate-latch-release' : ''
-            }`}
-            style={scaleStyle}
-          >
-            {renderLockClock('left', true)}
-            <h2
-              className={`font-display leading-[1.12] font-semibold tracking-tight text-balance break-words ${
-                !showClock
-                  ? desktopLayout
-                    ? 'text-[42px]'
-                    : compact
-                      ? 'text-2xl sm:text-3xl'
-                      : 'text-3xl sm:text-[36px] md:text-[42px]'
-                  : desktopLayout
-                    ? 'text-[34px]'
-                    : 'text-2xl sm:text-3xl md:text-[34px]'
-              }`}
-            >
-              {headingText}
-            </h2>
-          </div>
-        </div>
+        {renderGradientBackdrop()}
 
         <div
-          className={`relative flex items-center justify-center ${
-            desktopLayout ? 'p-12 border-l' : 'p-8 sm:p-12 border-t sm:border-t-0 sm:border-l'
-          } ${
-            isDark
-              ? 'bg-[#18191C] border-[#F2ECE4]/10'
-              : 'bg-[#F3F1EC] border-[#18191C]/10'
-          }`}
+          style={scaleStyle}
+          className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} relative z-10 w-full ${
+            compact ? 'max-w-[660px]' : 'max-w-[740px]'
+          } flex flex-col items-center`}
         >
-          <form
-            onSubmit={handleSubmit}
-            style={scaleStyle}
-            className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} w-full max-w-[380px] space-y-5 ${
-              shaking ? 'animate-latch-shake' : ''
-            }`}
+          <div
+            style={isDark ? { backgroundColor: darkPalette.surface } : undefined}
+            className={`w-full rounded-[28px] p-2.5 border flex ${
+              desktopLayout ? 'flex-row' : 'flex-col sm:flex-row'
+            } items-stretch gap-2.5 transition-all ${
+              isDark
+                ? 'border-[#F2ECE4]/12 shadow-[0_28px_72px_rgba(0,0,0,0.48)]'
+                : 'bg-white border-[#E0DDD4] shadow-[0_24px_70px_rgba(24,25,28,0.08)]'
+            } ${shaking ? 'animate-latch-shake' : ''}`}
           >
-            <div className="space-y-1.5">
-              <p className="font-display text-2xl font-semibold tracking-tight">
-                {needsInitialMaster ? 'Create Master Password' : 'Enter Password'}
-              </p>
+            <div
+              className={`relative rounded-[18px] overflow-hidden shrink-0 flex flex-col ${
+                showClock ? 'justify-between' : 'justify-end'
+              } ${
+                desktopLayout
+                  ? 'w-[308px] min-h-[320px] p-7'
+                  : compact
+                    ? 'w-full sm:w-[235px] min-h-[150px] sm:min-h-[268px] p-5'
+                    : 'w-full sm:w-[280px] md:w-[308px] min-h-[168px] sm:min-h-[320px] p-6 sm:p-7'
+              }`}
+              style={{
+                background: `radial-gradient(circle at 88% 12%, rgba(255,255,255,0.24) 0%, transparent 56%), linear-gradient(145deg, ${primaryColor} 0%, ${secondaryColor} 100%)`,
+                color: buttonTextColor,
+                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22)',
+              }}
+            >
+              {renderPatternLayer(0.65)}
+              {showClock && (
+                <div className="relative z-10">
+                  <div
+                    className={`font-display font-bold tracking-[-0.04em] tabular-nums whitespace-nowrap leading-[0.94] ${
+                      desktopLayout
+                        ? 'text-[58px]'
+                        : compact
+                          ? 'text-[40px] sm:text-[46px]'
+                          : 'text-[46px] sm:text-[54px]'
+                    }`}
+                  >
+                    {splitTime}
+                  </div>
+                  <div className="text-xs sm:text-[13px] font-medium opacity-80 mt-2">
+                    {splitWeekday}, {splitMonthDay}
+                  </div>
+                </div>
+              )}
+
+              <div className="relative z-10 pt-5">
+                <h2
+                  className={`font-display leading-[1.1] font-semibold tracking-tight text-balance break-words max-w-full ${
+                    !showClock
+                      ? desktopLayout
+                        ? 'text-[32px]'
+                        : compact
+                          ? 'text-2xl sm:text-[26px]'
+                          : 'text-[26px] sm:text-[32px]'
+                      : desktopLayout
+                        ? 'text-[23px] opacity-95'
+                        : 'text-lg sm:text-[22px] opacity-95'
+                  }`}
+                >
+                  {headingText}
+                </h2>
+              </div>
             </div>
 
             <div
-              className={`flex items-center border-b transition-all duration-300 pb-1 rounded-t-lg ${
-                errorGlow
-                  ? 'border-red-500/80 shadow-[0_8px_16px_-10px_rgba(239,68,68,0.38)]'
-                  : isDark
-                    ? 'border-[#F2ECE4]/20 focus-within:border-[#F2ECE4]'
-                    : 'border-[#18191C]/20 focus-within:border-[#18191C]'
+              className={`flex-1 min-w-0 flex flex-col justify-center ${
+                desktopLayout
+                  ? 'px-7 py-6'
+                  : compact
+                    ? 'px-4 py-4 sm:px-5 sm:py-5'
+                    : 'px-4 py-4 sm:px-7 sm:py-6'
               }`}
             >
-              {renderCredentialInput(
-                'flex-1 min-w-0 bg-transparent py-3.5 text-base outline-none'
-              )}
-              {renderModePill()}
-              <button
-                type="button"
-                onClick={() => setShowSecret((s) => !s)}
-                aria-label={showSecret ? 'Hide password' : 'Show password'}
-                className={`p-2.5 rounded-full transition-colors cursor-pointer ${
-                  isDark
-                    ? 'text-[#9397A1] hover:text-[#F2ECE4]'
-                    : 'text-[#6D7078] hover:text-[#18191C]'
-                }`}
-              >
-                {showSecret ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
-              </button>
+              <form onSubmit={handleSubmit} className="w-full max-w-[336px] mx-auto">
+                <div className="space-y-1 mb-5">
+                  <p className="font-display text-[22px] font-semibold tracking-tight leading-tight">
+                    {needsInitialMaster ? 'Create Master Password' : 'Unlock'}
+                  </p>
+                  <p className={`text-xs ${isDark ? 'text-[#9397A1]' : 'text-[#6D7078]'}`}>
+                    {needsInitialMaster
+                      ? 'Set a master password to secure protected tabs'
+                      : 'Enter your password to continue'}
+                  </p>
+                </div>
+                <div className="space-y-3">
+                  {renderSplitPasswordField()}
+                  {renderUnlockButton()}
+                  {renderDurationSelector(true)}
+                  {renderUtilityFooter('center', true)}
+                </div>
+              </form>
             </div>
-
-            {renderDurationSelector()}
-
-            <button
-              type="submit"
-              disabled={isVerifying || isUnlocking}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-full py-4 px-7 text-[15px] font-semibold tracking-tight transition-all duration-150 cursor-pointer hover:brightness-110 active:scale-[0.99] disabled:opacity-80"
-              style={{
-                background: `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`,
-                color: buttonTextColor,
-                boxShadow: `0 12px 28px -10px ${primaryColor}70`,
-              }}
-            >
-              {isUnlocking ? (
-                <>
-                  <LockOpen className="w-4 h-4 animate-check-pop" />
-                  <span>Unlocked</span>
-                </>
-              ) : (
-                <>
-                  <Lock className="w-4 h-4 opacity-90" />
-                  <span>{needsInitialMaster ? 'Save & Unlock' : 'Unlock'}</span>
-                </>
-              )}
-            </button>
-            {renderUtilityFooter('center')}
-          </form>
+          </div>
         </div>
       </div>
     );
@@ -1187,63 +1201,71 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
   if (layout === 'minimal-spotlight') {
     return (
       <div
+        style={gateRootStyle}
         className={`relative w-full h-full flex flex-col items-center justify-center overflow-hidden select-none transition-colors duration-300 ${
           compact ? 'min-h-[340px] p-5' : 'min-h-[500px] p-8'
-        } ${isDark ? 'bg-[#18191C] text-[#F2ECE4]' : 'bg-[#F3F1EC] text-[#18191C]'}`}
+        } ${isDark ? 'text-[#F2ECE4]' : 'text-[#18191C]'}`}
       >
         {renderGradientBackdrop()}
 
         <div
           style={scaleStyle}
-          className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} relative z-10 w-full flex flex-col items-center text-center space-y-5`}
+          className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} relative z-10 w-full flex flex-col items-center text-center`}
         >
-          {renderLockClock('center', true)}
+          {showClock && (
+            <div className="mb-3">
+              {renderLockClock('center', true)}
+            </div>
+          )}
+
           <form
             onSubmit={handleSubmit}
-            className={`w-full max-w-[368px] flex flex-col items-center text-center space-y-5 ${
+            className={`w-full max-w-[356px] flex flex-col items-center text-center ${
               shaking ? 'animate-latch-shake' : ''
             }`}
           >
-            <div className="space-y-1.5 max-w-full">
-              <h2
-                className={`font-display font-semibold tracking-tight text-balance break-words max-w-full leading-[1.12] ${
-                  !showClock
-                    ? desktopLayout
-                      ? 'text-[34px]'
-                      : compact
-                        ? 'text-2xl sm:text-[28px]'
-                        : 'text-3xl sm:text-[34px]'
-                    : desktopLayout
-                      ? 'text-[28px]'
-                      : 'text-2xl sm:text-[28px]'
+            {showClock && (
+              <div
+                className={`w-8 h-px mx-auto mb-3 ${
+                  isDark ? 'bg-[#F2ECE4]/20' : 'bg-[#18191C]/20'
                 }`}
-              >
-                {headingText}
-              </h2>
-              {renderStealthNote()}
-            </div>
+              />
+            )}
+
+            <h2
+              className={`font-display font-semibold tracking-tight text-balance break-words max-w-full leading-[1.12] mb-5 ${
+                !showClock
+                  ? desktopLayout
+                    ? 'text-[34px]'
+                    : compact
+                      ? 'text-2xl sm:text-[28px]'
+                      : 'text-3xl sm:text-[34px]'
+                  : desktopLayout
+                    ? 'text-[23px]'
+                    : 'text-xl sm:text-[23px]'
+              }`}
+            >
+              {headingText}
+            </h2>
 
             <div className="w-full space-y-3">
               {renderSplitPasswordField(
-                `flex-1 min-w-0 flex items-center rounded-l-full rounded-r-[6px] backdrop-blur-2xl border transition-all duration-300 ${
+                `w-full flex items-center rounded-full backdrop-blur-2xl border transition-all duration-300 ${
                   errorGlow
                     ? 'border-red-500/70 shadow-[0_0_16px_rgba(239,68,68,0.22)] '
                     : isDark
-                      ? 'border-[#F2ECE4]/15 focus-within:border-[#F2ECE4]/35 '
+                      ? 'border-[#F2ECE4]/14 focus-within:border-[#F2ECE4]/32 '
                       : 'border-white '
                 }${
                   isDark
-                    ? 'bg-[#222429]/65'
-                    : 'bg-white/70 focus-within:bg-white/90'
+                    ? ''
+                    : 'bg-white/75 focus-within:bg-white/92'
                 }`,
-                `w-14 shrink-0 rounded-r-full rounded-l-[6px] flex items-center justify-center backdrop-blur-2xl border transition-colors cursor-pointer ${
-                  isDark
-                    ? 'bg-[#222429]/65 border-[#F2ECE4]/15 text-[#9397A1] hover:text-[#F2ECE4]'
-                    : 'bg-white/70 border-white text-[#6D7078] hover:text-[#18191C]'
-                }`
+                false,
+                isDark ? { backgroundColor: hexToRgba(darkPalette.surface, 0.68) } : undefined
               )}
-              {renderDurationSelector()}
               {renderUnlockButton()}
+              {renderDurationSelector()}
               {renderUtilityFooter('center')}
             </div>
           </form>
@@ -1252,13 +1274,14 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
     );
   }
 
-  // 4. Compact Horizontal Command Bar Layout
+  // 4. Bottom Bar Layout ('compact-bar')
   if (layout === 'compact-bar') {
     return (
       <div
+        style={gateRootStyle}
         className={`relative w-full h-full flex flex-col items-center justify-between overflow-hidden select-none transition-colors duration-300 ${
           compact ? 'min-h-[340px] px-5 py-8' : 'min-h-[500px] px-8 py-14'
-        } ${isDark ? 'bg-[#18191C] text-[#F2ECE4]' : 'bg-[#F3F1EC] text-[#18191C]'}`}
+        } ${isDark ? 'text-[#F2ECE4]' : 'text-[#18191C]'}`}
       >
         {renderGradientBackdrop()}
 
@@ -1293,16 +1316,13 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
         >
           <form
             onSubmit={handleSubmit}
+            style={isDark ? { backgroundColor: hexToRgba(darkPalette.surface, 0.82) } : undefined}
             className={`w-full ${desktopLayout ? 'rounded-full' : 'rounded-3xl sm:rounded-full'} p-1.5 backdrop-blur-2xl border transition-all duration-300 ${
               errorGlow
                 ? 'border-red-500/70 shadow-[0_0_18px_rgba(239,68,68,0.24)] '
                 : isDark
                   ? 'border-[#F2ECE4]/14 shadow-[0_24px_64px_rgba(0,0,0,0.48)] '
-                  : 'border-white shadow-[0_20px_60px_rgba(24,25,28,0.1)] '
-            }${
-              isDark
-                ? 'bg-[#222429]/82'
-                : 'bg-white/82'
+                  : 'bg-white/82 border-white shadow-[0_20px_60px_rgba(24,25,28,0.1)] '
             } ${shaking ? 'animate-latch-shake' : ''}`}
           >
             <div className={`flex ${desktopLayout ? 'flex-row' : 'flex-col sm:flex-row'} items-stretch gap-1.5`}>
@@ -1357,124 +1377,151 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
     );
   }
 
-  // 5. Docked Frosted Side Sheet Layout
+  // 5. Docked Side Panel Layout ('side-sheet')
   if (layout === 'side-sheet') {
     return (
       <div
+        style={gateRootStyle}
         className={`relative w-full h-full flex ${
           desktopLayout ? 'flex-row' : 'flex-col sm:flex-row'
         } items-stretch justify-between overflow-hidden select-none transition-colors duration-300 ${
           compact ? 'min-h-[340px]' : 'min-h-[500px]'
-        } ${isDark ? 'bg-[#18191C] text-[#F2ECE4]' : 'bg-[#F3F1EC] text-[#18191C]'}`}
+        } ${isDark ? 'text-[#F2ECE4]' : 'text-[#18191C]'}`}
       >
         {renderGradientBackdrop()}
 
         <div
-          className={`relative z-10 flex-1 flex flex-col justify-end ${
-            desktopLayout ? 'p-12' : 'p-8 sm:p-12'
-          } min-w-0 space-y-4 ${
-            isUnlocking ? 'animate-latch-release' : ''
-          }`}
-          style={scaleStyle}
+          className={`relative z-10 flex-1 flex flex-col justify-center ${
+            desktopLayout ? 'px-14 py-12' : 'p-8 sm:px-14 sm:py-12'
+          } min-w-0`}
         >
-          {renderLockClock('left', true)}
-          <h2
-            className={`font-display leading-[1.12] font-semibold tracking-tight text-balance break-words max-w-full ${
-              !showClock
-                ? desktopLayout
-                  ? 'text-[44px]'
-                  : compact
-                    ? 'text-2xl sm:text-3xl'
-                    : 'text-3xl sm:text-[38px] md:text-[44px]'
-                : desktopLayout
-                  ? 'text-[36px]'
-                  : 'text-2xl sm:text-3xl md:text-[36px]'
-            }`}
+          <div
+            className={`space-y-6 ${isUnlocking ? 'animate-latch-release' : ''}`}
+            style={scaleStyle}
           >
-            {headingText}
-          </h2>
+            {showClock && (
+              <div>
+                {renderLockClock('left', true)}
+              </div>
+            )}
+
+            <div>
+              <h2
+                className={`font-display leading-[1.08] font-semibold tracking-tight text-balance break-words max-w-full ${
+                  !showClock
+                    ? desktopLayout
+                      ? 'text-[44px]'
+                      : compact
+                        ? 'text-2xl sm:text-3xl'
+                        : 'text-3xl sm:text-[38px] md:text-[44px]'
+                    : desktopLayout
+                      ? 'text-[30px]'
+                      : 'text-2xl sm:text-[28px] md:text-[30px]'
+                }`}
+              >
+                {headingText}
+              </h2>
+            </div>
+          </div>
         </div>
 
         <aside
+          style={isDark ? { backgroundColor: hexToRgba(darkPalette.surface, 0.76) } : undefined}
           className={`relative z-10 ${
             desktopLayout
-              ? 'w-[540px] p-10 border-l'
-              : 'w-full sm:w-[460px] md:w-[510px] lg:w-[540px] p-8 sm:p-10 border-t sm:border-t-0 sm:border-l'
+              ? 'w-[460px] p-10 border-l'
+              : 'w-full sm:w-[400px] md:w-[440px] lg:w-[460px] p-8 sm:p-10 border-t sm:border-t-0 sm:border-l'
           } shrink-0 flex flex-col justify-center backdrop-blur-2xl ${
             isDark
-              ? 'bg-[#222429]/75 border-[#F2ECE4]/12'
-              : 'bg-white/75 border-white'
+              ? 'border-[#F2ECE4]/12'
+              : 'bg-white/78 border-white'
           }`}
         >
           <form
             onSubmit={handleSubmit}
             style={scaleStyle}
-            className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} w-full max-w-[310px] mx-auto space-y-4 ${
+            className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} w-full max-w-[320px] mx-auto ${
               shaking ? 'animate-latch-shake' : ''
             }`}
           >
-            <p className="font-display text-2xl font-semibold tracking-tight">
-              {needsInitialMaster ? 'Create Master Password' : 'Unlock'}
-            </p>
-            {renderSplitPasswordField(undefined, undefined, true)}
-            {renderDurationSelector()}
-            {renderUnlockButton(true)}
-            {renderUtilityFooter('center')}
+            <div className="space-y-1 mb-5">
+              <p className="font-display text-2xl font-semibold tracking-tight">
+                {needsInitialMaster ? 'Create Master Password' : 'Unlock'}
+              </p>
+              <p className={`text-xs ${isDark ? 'text-[#9397A1]' : 'text-[#6D7078]'}`}>
+                {needsInitialMaster
+                  ? 'Set a master password to secure protected tabs'
+                  : 'Password required to access this page'}
+              </p>
+            </div>
+            <div className="space-y-3">
+              {renderSplitPasswordField(undefined, true)}
+              {renderUnlockButton(true)}
+              {renderDurationSelector()}
+              {renderUtilityFooter('center')}
+            </div>
           </form>
         </aside>
       </div>
     );
   }
 
-  // 6. Asymmetric Corner Dock Layout
+  // 6. Corner Card Layout ('corner-dock')
   if (layout === 'corner-dock') {
     return (
       <div
+        style={gateRootStyle}
         className={`relative w-full h-full flex flex-col justify-between overflow-hidden select-none transition-colors duration-300 ${
           desktopLayout ? 'min-h-[500px] p-12' : compact ? 'min-h-[340px] p-5 sm:p-7' : 'min-h-[500px] p-8 sm:p-12'
-        } ${isDark ? 'bg-[#18191C] text-[#F2ECE4]' : 'bg-[#F3F1EC] text-[#18191C]'}`}
+        } ${isDark ? 'text-[#F2ECE4]' : 'text-[#18191C]'}`}
       >
         {renderGradientBackdrop()}
 
         <div
-          className={`relative z-10 min-w-0 space-y-3 ${isUnlocking ? 'animate-latch-release' : ''}`}
+          className={`relative z-10 min-w-0 ${isUnlocking ? 'animate-latch-release' : ''}`}
           style={scaleStyle}
         >
-          {renderLockClock('left', true)}
-          <h2
-            className={`font-display font-semibold tracking-tight text-balance break-words max-w-md leading-[1.12] ${
-              !showClock
-                ? desktopLayout
-                  ? 'text-[40px]'
-                  : compact
-                    ? 'text-2xl sm:text-3xl'
-                    : 'text-3xl sm:text-[36px] md:text-[40px]'
-                : desktopLayout
-                  ? 'text-3xl'
-                  : 'text-2xl sm:text-3xl'
-            }`}
-          >
-            {headingText}
-          </h2>
-          {renderStealthNote()}
+          {showClock ? (
+            renderLockClock('left', true)
+          ) : (
+            <div>
+              <h2
+                className={`font-display font-semibold tracking-tight text-balance break-words max-w-md leading-[1.1] ${
+                  desktopLayout
+                    ? 'text-[40px]'
+                    : compact
+                      ? 'text-2xl sm:text-3xl'
+                      : 'text-3xl sm:text-[36px] md:text-[40px]'
+                }`}
+              >
+                {headingText}
+              </h2>
+            </div>
+          )}
         </div>
 
         <div
-          className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} relative z-10 self-end w-full max-w-[348px] pt-4`}
+          className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} relative z-10 self-end w-full max-w-[356px] pt-4`}
           style={scaleStyle}
         >
           <form
             onSubmit={handleSubmit}
-            className={`rounded-[26px] ${desktopLayout ? 'p-6' : 'p-5 sm:p-6'} backdrop-blur-2xl border space-y-3 ${
+            style={isDark ? { backgroundColor: hexToRgba(darkPalette.surface, 0.82) } : undefined}
+            className={`rounded-[26px] ${desktopLayout ? 'p-6' : 'p-5 sm:p-6'} backdrop-blur-2xl border ${
               isDark
-                ? 'bg-[#222429]/82 border-[#F2ECE4]/12 shadow-[0_24px_64px_rgba(0,0,0,0.45)]'
-                : 'bg-white/82 border-white shadow-[0_20px_60px_rgba(24,25,28,0.1)]'
+                ? 'border-[#F2ECE4]/12 shadow-[0_24px_64px_rgba(0,0,0,0.45)]'
+                : 'bg-white/84 border-white shadow-[0_20px_60px_rgba(24,25,28,0.1)]'
             } ${shaking ? 'animate-latch-shake' : ''}`}
           >
-            {renderSplitPasswordField()}
-            {renderDurationSelector()}
-            {renderUnlockButton()}
-            {renderUtilityFooter('center')}
+            <h3 className="font-display font-semibold tracking-tight text-lg truncate mb-4">
+              {showClock ? headingText : needsInitialMaster ? 'Create Master Password' : 'Unlock'}
+            </h3>
+            <div className="space-y-3">
+              {renderSplitPasswordField()}
+              {renderUnlockButton()}
+              {renderDurationSelector()}
+              {renderUtilityFooter('center')}
+            </div>
           </form>
         </div>
       </div>
@@ -1485,23 +1532,25 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
   if (layout === 'top-ribbon') {
     return (
       <div
+        style={gateRootStyle}
         className={`relative w-full h-full flex flex-col overflow-hidden select-none transition-colors duration-300 ${
           desktopLayout ? 'min-h-[500px] p-9' : compact ? 'min-h-[340px] p-5' : 'min-h-[500px] p-6 sm:p-9'
-        } ${isDark ? 'bg-[#18191C] text-[#F2ECE4]' : 'bg-[#F3F1EC] text-[#18191C]'}`}
+        } ${isDark ? 'text-[#F2ECE4]' : 'text-[#18191C]'}`}
       >
         {renderGradientBackdrop()}
 
         <div
-          className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} relative z-10 w-full space-y-2.5`}
+          className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} relative z-10 w-full max-w-[760px] mx-auto space-y-2.5`}
           style={scaleStyle}
         >
           <form
             onSubmit={handleSubmit}
+            style={isDark ? { backgroundColor: hexToRgba(darkPalette.surface, 0.82) } : undefined}
             className={`w-full ${
               desktopLayout ? 'rounded-full flex-row items-center' : 'rounded-2xl sm:rounded-full flex-col sm:flex-row sm:items-center'
             } px-5 py-3 backdrop-blur-2xl border flex justify-between gap-3 ${
               isDark
-                ? 'bg-[#222429]/82 border-[#F2ECE4]/14 shadow-[0_20px_50px_rgba(0,0,0,0.4)]'
+                ? 'border-[#F2ECE4]/14 shadow-[0_20px_50px_rgba(0,0,0,0.4)]'
                 : 'bg-white/84 border-white shadow-[0_18px_48px_rgba(24,25,28,0.08)]'
             } ${shaking ? 'animate-latch-shake' : ''}`}
           >
@@ -1594,42 +1643,60 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
 
   // 8. Inset Gradient Header Card Layout ('inset-banner')
   if (layout === 'inset-banner') {
+    const {
+      timeStr: insetTime,
+      weekdayStr: insetWeekday,
+      monthDayStr: insetMonthDay,
+    } = formatClockParts();
     return (
       <div
+        style={gateRootStyle}
         className={`relative w-full h-full flex items-center justify-center overflow-hidden select-none transition-colors duration-300 ${
           compact ? 'min-h-[340px] p-5' : 'min-h-[500px] p-8'
-        } ${isDark ? 'bg-[#18191C] text-[#F2ECE4]' : 'bg-[#F3F1EC] text-[#18191C]'}`}
+        } ${isDark ? 'text-[#F2ECE4]' : 'text-[#18191C]'}`}
       >
         <div className="absolute inset-0 pointer-events-none">{renderPatternLayer(1)}</div>
 
         <div
           style={scaleStyle}
-          className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} relative z-10 w-full max-w-[370px] flex flex-col items-center gap-5`}
+          className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} relative z-10 w-full max-w-[388px] flex flex-col items-center`}
         >
-          {renderLockClock('center', false)}
-
           <div
+            style={isDark ? { backgroundColor: darkPalette.surface } : undefined}
             className={`w-full rounded-[28px] p-2.5 border transition-all ${
               isDark
-                ? 'bg-[#222429] border-[#F2ECE4]/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)]'
+                ? 'border-[#F2ECE4]/12 shadow-[0_24px_64px_rgba(0,0,0,0.48)]'
                 : 'bg-white border-[#E0DDD4] shadow-[0_24px_64px_rgba(24,25,28,0.08)]'
             } ${shaking ? 'animate-latch-shake' : ''}`}
           >
             <div
-              className="relative h-28 rounded-[20px] overflow-hidden flex items-end p-5"
+              className={`relative rounded-[20px] overflow-hidden flex flex-col items-center text-center justify-center px-5 ${
+                showClock ? 'min-h-[168px] py-5' : 'min-h-[112px] py-5'
+              }`}
               style={{
-                background: `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`,
+                background: `radial-gradient(circle at 92% 8%, rgba(255,255,255,0.22) 0%, transparent 56%), linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`,
                 color: buttonTextColor,
+                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22)',
               }}
             >
-              {renderPatternLayer(0.75)}
+              {renderPatternLayer(0.65)}
+              {showClock && (
+                <div className="relative z-10 flex flex-col items-center text-center mb-2.5">
+                  <span className="font-display text-[44px] sm:text-[50px] font-bold tracking-[-0.04em] leading-[0.94] tabular-nums whitespace-nowrap">
+                    {insetTime}
+                  </span>
+                  <div className="text-xs font-medium opacity-82 mt-1.5">
+                    {insetWeekday}, {insetMonthDay}
+                  </div>
+                </div>
+              )}
               <h2
-                className={`relative z-10 font-display font-semibold tracking-tight truncate min-w-0 w-full ${
+                className={`relative z-10 font-display font-semibold tracking-tight text-balance break-words max-w-full ${
                   !showClock
                     ? desktopLayout
                       ? 'text-[27px] leading-[1.15]'
                       : 'text-2xl sm:text-[27px] leading-[1.15]'
-                    : 'text-2xl'
+                    : 'text-[21px] sm:text-[22px] leading-[1.15]'
                 }`}
               >
                 {headingText}
@@ -1637,10 +1704,9 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
             </div>
 
             <form onSubmit={handleSubmit} className="p-4 pt-4 space-y-3">
-              {renderStealthNote()}
               {renderSplitPasswordField()}
+              {renderUnlockButton()}
               {renderDurationSelector()}
-              <div className="pt-1">{renderUnlockButton()}</div>
               {renderUtilityFooter('center')}
             </form>
           </div>
@@ -1649,12 +1715,13 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
     );
   }
 
-  // 1. Default: Frosted Halo Centered Card ('glass-card')
+  // 1. Default: Frosted Card Centered Card ('glass-card')
   return (
     <div
+      style={gateRootStyle}
       className={`relative w-full h-full flex items-center justify-center overflow-hidden select-none transition-colors duration-300 ${
         compact ? 'min-h-[340px] p-5' : 'min-h-[500px] p-8'
-      } ${isDark ? 'bg-[#18191C] text-[#F2ECE4]' : 'bg-[#F3F1EC] text-[#18191C]'}`}
+      } ${isDark ? 'text-[#F2ECE4]' : 'text-[#18191C]'}`}
     >
       {renderGradientBackdrop()}
 
@@ -1662,39 +1729,37 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
         style={scaleStyle}
         className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} relative z-10 flex flex-col items-center gap-5`}
       >
-        {renderLockClock('center', false)}
+        {showClock && renderLockClock('center')}
 
         <div
           className={`rounded-[34px] p-1.5 transition-all duration-300 ${
             isDark
-              ? 'bg-gradient-to-b from-[#F2ECE4]/14 to-[#F2ECE4]/[0.02]'
-              : 'bg-gradient-to-b from-white/90 to-white/40 shadow-[0_24px_70px_rgba(24,25,28,0.08)]'
+              ? 'bg-gradient-to-b from-[#F2ECE4]/14 to-[#F2ECE4]/[0.02] shadow-[0_28px_72px_rgba(0,0,0,0.48)]'
+              : 'bg-gradient-to-b from-white/95 to-white/45 shadow-[0_24px_70px_rgba(24,25,28,0.08)]'
           }`}
         >
           <div
-            className={`w-full max-w-[368px] min-w-[300px] rounded-[28px] px-7 py-7 transition-all duration-200 ${
+            style={isDark ? { backgroundColor: hexToRgba(darkPalette.surface, 0.84) } : undefined}
+            className={`w-full max-w-[384px] min-w-[310px] rounded-[28px] px-7 py-7 text-center transition-all duration-200 ${
               isDark
-                ? 'bg-[#222429]/82 border border-[#F2ECE4]/10 backdrop-blur-2xl'
-                : 'bg-white/78 border border-white backdrop-blur-2xl'
+                ? 'border border-[#F2ECE4]/12 backdrop-blur-2xl'
+                : 'bg-white/82 border border-white backdrop-blur-2xl'
             } ${shaking ? 'animate-latch-shake' : ''}`}
           >
             <h2
-              className={`font-display font-semibold tracking-tight text-balance break-words mb-5 ${
-                !showClock
-                  ? desktopLayout
-                    ? 'text-[28px] leading-[1.15]'
-                    : 'text-[26px] sm:text-[28px] leading-[1.15]'
-                  : 'text-2xl'
+              className={`font-display font-semibold tracking-tight text-balance break-words text-center mx-auto mb-5 ${
+                desktopLayout
+                  ? 'text-[28px] leading-[1.15]'
+                  : 'text-[26px] sm:text-[28px] leading-[1.15]'
               }`}
             >
               {headingText}
             </h2>
-            {renderStealthNote('mb-4')}
 
             <form onSubmit={handleSubmit} className="space-y-3">
               {renderSplitPasswordField()}
+              {renderUnlockButton()}
               {renderDurationSelector()}
-              <div className="pt-1">{renderUnlockButton()}</div>
               {renderUtilityFooter('center')}
             </form>
           </div>

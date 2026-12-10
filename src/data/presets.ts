@@ -84,6 +84,7 @@ export const DEFAULT_LATCH_STATE: LatchState = {
   },
   appearance: {
     theme: 'dark',
+    darkBgColor: '#18191C',
     glowIntensity: 'vivid',
     animateGlow: true,
     accentColor: '#E07A4B',

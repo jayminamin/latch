@@ -6,7 +6,7 @@ import {
   LockScreenLayout,
   ThemeMode,
 } from '../types/latch';
-import { deriveSiteColors } from '../utils/crypto';
+import { DARK_BG_PRESETS, deriveSiteColors, resolveDarkBgPalette } from '../utils/crypto';
 import { isAppearanceFieldEdited } from '../utils/pendingChanges';
 import { LiquidGlassGate } from './LiquidGlassGate';
 import { HoverTip } from './HoverTip';
@@ -125,43 +125,43 @@ const LAYOUT_OPTIONS: {
 }[] = [
   {
     id: 'glass-card',
-    label: 'Frosted Halo',
+    label: 'Frosted Card',
     tip: 'Centered frosted-glass card over the gradient.',
   },
   {
     id: 'editorial-split',
-    label: 'Split Horizon',
-    tip: 'Asymmetric gradient horizon paired with a matte unlock pane.',
+    label: 'Split Card',
+    tip: 'Two-column card pairing a gradient domain panel with unlock controls.',
   },
   {
     id: 'minimal-spotlight',
-    label: 'Spotlight',
-    tip: 'Frameless floating inputs directly over the gradient.',
+    label: 'Minimal',
+    tip: 'Frameless floating domain, input, and button over the gradient.',
   },
   {
     id: 'compact-bar',
-    label: 'Command Bar',
-    tip: 'Horizontal unlock bar anchored along the lower canvas.',
+    label: 'Bottom Bar',
+    tip: 'Centered domain above a horizontal unlock bar along the bottom.',
   },
   {
     id: 'side-sheet',
-    label: 'Side Sheet',
+    label: 'Side Panel',
     tip: 'Full-height frosted panel docked cleanly on the right edge.',
   },
   {
     id: 'corner-dock',
-    label: 'Corner Dock',
+    label: 'Corner Card',
     tip: 'Upper-left domain paired with a bottom-right unlock card.',
   },
   {
     id: 'top-ribbon',
-    label: 'Top Strip',
-    tip: 'Slim frosted unlock bar across the top over the patterned backdrop.',
+    label: 'Top Bar',
+    tip: 'Slim frosted unlock bar anchored across the top.',
   },
   {
     id: 'inset-banner',
-    label: 'Gradient Card',
-    tip: 'Matte card featuring an inset gradient banner at the top.',
+    label: 'Banner Card',
+    tip: 'Card featuring a top gradient banner with domain and unlock controls below.',
   },
 ];
 
@@ -190,13 +190,13 @@ const LayoutMiniPreview: React.FC<{ id: LockScreenLayout; accent: string }> = ({
     >
       {id === 'glass-card' && (
         <div className="w-full h-full flex items-center justify-center p-2">
-          <div className="w-[48%] h-[76%] rounded-md border border-[var(--latch-border)] bg-[var(--latch-surface)]/90 p-1.5 flex flex-col justify-between shadow-sm">
-            <div className="h-1 w-[60%] rounded-full bg-[var(--latch-text)]/45" />
-            <div className="space-y-1">
-              <div className="h-1.5 w-full rounded-full bg-[var(--latch-muted)]/30" />
+          <div className="w-[46%] rounded-md border border-[var(--latch-border)] bg-[var(--latch-surface)]/92 p-2 flex flex-col items-center gap-2 shadow-sm">
+            <div className="h-[5px] w-[58%] rounded-full bg-[var(--latch-text)]/55" />
+            <div className="w-full flex flex-col gap-1.5">
+              <div className="h-[6px] w-full rounded-full bg-[var(--latch-muted)]/28 border border-[var(--latch-border)]/70" />
               <div
-                className="h-1.5 w-full rounded-full"
-                style={{ backgroundColor: accent, opacity: 0.85 }}
+                className="h-[6px] w-full rounded-full"
+                style={{ backgroundColor: accent, opacity: 0.9 }}
               />
             </div>
           </div>
@@ -204,44 +204,47 @@ const LayoutMiniPreview: React.FC<{ id: LockScreenLayout; accent: string }> = ({
       )}
 
       {id === 'editorial-split' && (
-        <div className="w-full h-full grid grid-cols-2">
-          <div
-            className="flex items-center px-2.5"
-            style={{
-              background: `linear-gradient(135deg, ${accent}3a 0%, ${accent}14 100%)`,
-            }}
-          >
-            <div className="h-1.5 w-[72%] rounded-full bg-[var(--latch-text)]/60" />
-          </div>
-          <div className="bg-[var(--latch-surface)] border-l border-[var(--latch-border)] flex flex-col justify-center px-2.5 gap-1.5">
-            <div className="h-1 w-[55%] rounded-full bg-[var(--latch-text)]/40" />
-            <div className="h-px w-full bg-[var(--latch-muted)]/40" />
+        <div className="w-full h-full flex items-center justify-center p-2">
+          <div className="w-[74%] h-[62%] rounded-md border border-[var(--latch-border)] bg-[var(--latch-surface)] p-1 flex items-stretch gap-1.5 shadow-sm">
             <div
-              className="h-1.5 w-full rounded-full"
-              style={{ backgroundColor: accent, opacity: 0.85 }}
-            />
+              className="w-[44%] h-full rounded-sm p-1.5 flex items-end"
+              style={{
+                background: `linear-gradient(145deg, ${accent}cc 0%, ${accent}77 100%)`,
+              }}
+            >
+              <div className="h-[5px] w-[72%] rounded-full bg-white/88" />
+            </div>
+            <div className="flex-1 flex flex-col justify-center gap-1.5 px-1">
+              <div className="h-[6px] w-full rounded-full bg-[var(--latch-muted)]/28 border border-[var(--latch-border)]/70" />
+              <div
+                className="h-[6px] w-full rounded-full"
+                style={{ backgroundColor: accent, opacity: 0.9 }}
+              />
+            </div>
           </div>
         </div>
       )}
 
       {id === 'minimal-spotlight' && (
-        <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-4">
-          <div className="h-1.5 w-[38%] rounded-full bg-[var(--latch-text)]/60" />
-          <div className="h-1.5 w-[52%] rounded-full bg-[var(--latch-surface)] border border-[var(--latch-border)]" />
-          <div
-            className="h-1.5 w-[52%] rounded-full"
-            style={{ backgroundColor: accent, opacity: 0.85 }}
-          />
+        <div className="w-full h-full flex items-center justify-center p-2">
+          <div className="w-[46%] flex flex-col items-center gap-1.5">
+            <div className="h-[5px] w-[58%] rounded-full bg-[var(--latch-text)]/60 mb-0.5" />
+            <div className="h-[6px] w-full rounded-full bg-[var(--latch-surface)]/92 border border-[var(--latch-border)]" />
+            <div
+              className="h-[6px] w-full rounded-full"
+              style={{ backgroundColor: accent, opacity: 0.9 }}
+            />
+          </div>
         </div>
       )}
 
       {id === 'compact-bar' && (
         <div className="w-full h-full flex flex-col items-center justify-between py-2.5 px-3">
-          <div className="h-2 w-[36%] rounded-full bg-[var(--latch-text)]/60 my-auto" />
-          <div className="w-[74%] h-3 rounded-full border border-[var(--latch-border)] bg-[var(--latch-surface)]/90 px-1 flex items-center justify-between gap-1">
-            <div className="h-1 w-[55%] rounded-full bg-[var(--latch-muted)]/35 ml-1" />
+          <div className="h-[5px] w-[34%] rounded-full bg-[var(--latch-text)]/60 my-auto" />
+          <div className="w-[78%] rounded-full border border-[var(--latch-border)] bg-[var(--latch-surface)]/92 p-1 flex items-center gap-1.5">
+            <div className="h-[6px] flex-1 rounded-full bg-[var(--latch-muted)]/28 border border-[var(--latch-border)]/70" />
             <div
-              className="h-1.5 w-4 rounded-full shrink-0"
+              className="h-[6px] w-[28%] rounded-full shrink-0"
               style={{ backgroundColor: accent, opacity: 0.9 }}
             />
           </div>
@@ -250,41 +253,40 @@ const LayoutMiniPreview: React.FC<{ id: LockScreenLayout; accent: string }> = ({
 
       {id === 'side-sheet' && (
         <div className="w-full h-full flex items-stretch justify-between">
-          <div className="flex-1 flex items-end p-2.5">
-            <div className="h-1.5 w-[58%] rounded-full bg-[var(--latch-text)]/60" />
+          <div className="flex-1 flex items-center px-3">
+            <div className="h-[5px] w-[64%] rounded-full bg-[var(--latch-text)]/60" />
           </div>
-          <div className="w-[38%] h-full bg-[var(--latch-surface)]/90 border-l border-[var(--latch-border)] p-2 flex flex-col justify-center gap-1">
-            <div className="h-1 w-[60%] rounded-full bg-[var(--latch-text)]/45" />
-            <div className="h-1.5 w-full rounded-full bg-[var(--latch-muted)]/30" />
+          <div className="w-[42%] h-full bg-[var(--latch-surface)]/92 border-l border-[var(--latch-border)] px-2 flex flex-col justify-center gap-1.5">
+            <div className="h-[6px] w-full rounded-full bg-[var(--latch-muted)]/28 border border-[var(--latch-border)]/70" />
             <div
-              className="h-1.5 w-full rounded-full"
-              style={{ backgroundColor: accent, opacity: 0.85 }}
+              className="h-[6px] w-full rounded-full"
+              style={{ backgroundColor: accent, opacity: 0.9 }}
             />
           </div>
         </div>
       )}
 
       {id === 'corner-dock' && (
-        <div className="w-full h-full flex flex-col justify-between p-2">
-          <div className="h-1.5 w-[34%] rounded-full bg-[var(--latch-text)]/60" />
-          <div className="self-end w-[44%] rounded-md border border-[var(--latch-border)] bg-[var(--latch-surface)]/90 p-1.5 space-y-1">
-            <div className="h-1 w-full rounded-full bg-[var(--latch-muted)]/30" />
+        <div className="w-full h-full flex flex-col justify-between p-2.5">
+          <div className="h-[5px] w-[32%] rounded-full bg-[var(--latch-text)]/60" />
+          <div className="self-end w-[46%] rounded-md border border-[var(--latch-border)] bg-[var(--latch-surface)]/92 p-2 flex flex-col gap-1.5 shadow-sm">
+            <div className="h-[6px] w-full rounded-full bg-[var(--latch-muted)]/28 border border-[var(--latch-border)]/70" />
             <div
-              className="h-1.5 w-full rounded-full"
-              style={{ backgroundColor: accent, opacity: 0.85 }}
+              className="h-[6px] w-full rounded-full"
+              style={{ backgroundColor: accent, opacity: 0.9 }}
             />
           </div>
         </div>
       )}
 
       {id === 'top-ribbon' && (
-        <div className="w-full h-full p-2 flex items-start">
-          <div className="w-full h-3.5 rounded-full border border-[var(--latch-border)] bg-[var(--latch-surface)]/90 px-2 flex items-center justify-between gap-2">
-            <div className="h-1 w-[26%] rounded-full bg-[var(--latch-text)]/55" />
-            <div className="flex items-center gap-1">
-              <div className="h-1.5 w-6 rounded-full bg-[var(--latch-muted)]/30" />
+        <div className="w-full h-full p-2.5 flex items-start justify-center">
+          <div className="w-[92%] rounded-full border border-[var(--latch-border)] bg-[var(--latch-surface)]/92 px-2 py-1 flex items-center justify-between gap-2">
+            <div className="h-[5px] w-[28%] rounded-full bg-[var(--latch-text)]/60" />
+            <div className="flex items-center gap-1 w-[46%]">
+              <div className="h-[6px] flex-1 rounded-full bg-[var(--latch-muted)]/28 border border-[var(--latch-border)]/70" />
               <div
-                className="h-1.5 w-3.5 rounded-full"
+                className="h-[6px] w-[38%] rounded-full shrink-0"
                 style={{ backgroundColor: accent, opacity: 0.9 }}
               />
             </div>
@@ -294,20 +296,20 @@ const LayoutMiniPreview: React.FC<{ id: LockScreenLayout; accent: string }> = ({
 
       {id === 'inset-banner' && (
         <div className="w-full h-full flex items-center justify-center p-2">
-          <div className="w-[46%] h-[82%] rounded-md border border-[var(--latch-border)] bg-[var(--latch-surface)] p-1 flex flex-col justify-between shadow-sm">
+          <div className="w-[46%] rounded-md border border-[var(--latch-border)] bg-[var(--latch-surface)] p-1 flex flex-col gap-1.5 shadow-sm">
             <div
-              className="h-[46%] w-full rounded-sm flex items-end p-1"
+              className="h-[22px] w-full rounded-sm flex items-center justify-center px-1.5"
               style={{
                 background: `linear-gradient(135deg, ${accent}cc 0%, ${accent}77 100%)`,
               }}
             >
-              <div className="h-1 w-[55%] rounded-full bg-white/80" />
+              <div className="h-[5px] w-[58%] rounded-full bg-white/88" />
             </div>
-            <div className="space-y-1 px-0.5 pb-0.5">
-              <div className="h-1 w-full rounded-full bg-[var(--latch-muted)]/30" />
+            <div className="flex flex-col gap-1.5 px-1 pb-1">
+              <div className="h-[6px] w-full rounded-full bg-[var(--latch-muted)]/28 border border-[var(--latch-border)]/70" />
               <div
-                className="h-1.5 w-full rounded-full"
-                style={{ backgroundColor: accent, opacity: 0.85 }}
+                className="h-[6px] w-full rounded-full"
+                style={{ backgroundColor: accent, opacity: 0.9 }}
               />
             </div>
           </div>
@@ -439,7 +441,7 @@ export const AppearancePanel: React.FC<AppearancePanelProps> = ({
             {isAppearanceFieldEdited(savedAppearance, appearance, 'theme') && <EditedTag />}
           </div>
           <HoverTip
-            tip="Switch the studio and lock screen between light and matte charcoal dark."
+            tip="Switch the studio and lock screen between light and dark."
             align="right"
           >
             <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--latch-surface-2)]">
@@ -469,6 +471,55 @@ export const AppearancePanel: React.FC<AppearancePanelProps> = ({
               })}
             </div>
           </HoverTip>
+        </div>
+
+        {/* 1b. Background Color (6 Dark Presets + Custom Picker) */}
+        <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sm font-medium">Background Color</span>
+            {isAppearanceFieldEdited(savedAppearance, appearance, 'darkBgColor') && <EditedTag />}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {(() => {
+              const activePalette = resolveDarkBgPalette(appearance.darkBgColor);
+              const isDarkActive = appearance.theme === 'dark';
+              return (
+                <>
+                  <span className="text-[11px] uppercase text-[var(--latch-muted)] mr-1">
+                    {activePalette.bg}
+                  </span>
+                  {DARK_BG_PRESETS.map((preset) => {
+                    const active =
+                      isDarkActive && activePalette.bg.toUpperCase() === preset.bg.toUpperCase();
+                    return (
+                      <HoverTip key={preset.id} tip={preset.bg} align="right">
+                        <button
+                          type="button"
+                          aria-label={`Select ${preset.bg} background`}
+                          onClick={() =>
+                            onUpdateAppearance({ theme: 'dark', darkBgColor: preset.bg })
+                          }
+                          className={`w-7 h-7 rounded-full border transition-transform cursor-pointer ${
+                            active
+                              ? 'scale-110 border-white/40 ring-2 ring-offset-2 ring-[var(--latch-text)] ring-offset-[var(--latch-surface)]'
+                              : 'border-white/20 hover:scale-105'
+                          }`}
+                          style={{ backgroundColor: preset.bg }}
+                        />
+                      </HoverTip>
+                    );
+                  })}
+
+                  <ThematicColorPicker
+                    color={activePalette.bg}
+                    onChange={(hex) => onUpdateAppearance({ theme: 'dark', darkBgColor: hex })}
+                    ariaLabel="Open custom background color picker"
+                  />
+                </>
+              );
+            })()}
+          </div>
         </div>
 
         {/* 2. Accent Color */}

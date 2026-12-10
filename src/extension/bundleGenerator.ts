@@ -294,6 +294,71 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
     return { bg, fg: this.getContrastText(bg) };
   },
 
+  DARK_BG_PRESETS: [
+    { id: 'charcoal', name: 'Charcoal', bg: '#18191C', surface: '#222429', surface2: '#2B2D33' },
+    { id: 'obsidian', name: 'Obsidian', bg: '#0D0E10', surface: '#16181C', surface2: '#1F2228' },
+    { id: 'midnight', name: 'Midnight', bg: '#0F1520', surface: '#17202F', surface2: '#202C3F' },
+    { id: 'espresso', name: 'Espresso', bg: '#1A1614', surface: '#25201D', surface2: '#312B27' },
+    { id: 'pine', name: 'Deep Pine', bg: '#121A17', surface: '#1B2621', surface2: '#25332D' },
+    { id: 'plum', name: 'Plum Slate', bg: '#18141F', surface: '#231E2D', surface2: '#2E283B' },
+  ],
+
+  resolveDarkBgPalette(hex) {
+    const raw = String(hex || '').trim().toUpperCase();
+    const normalized = raw.startsWith('#') ? raw : /^[0-9A-F]{6}$/.test(raw) ? '#' + raw : '';
+    if (!/^#[0-9A-F]{6}$/.test(normalized)) {
+      return this.DARK_BG_PRESETS[0];
+    }
+    const preset = this.DARK_BG_PRESETS.find((p) => p.bg.toUpperCase() === normalized);
+    if (preset) return preset;
+
+    const clean = normalized.slice(1);
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    const surface = (lum > 0.55 ? this.mixHex(normalized, '#000000', 0.06) : this.mixHex(normalized, '#FFFFFF', 0.055)).toUpperCase();
+    const surface2 = (lum > 0.55 ? this.mixHex(normalized, '#000000', 0.12) : this.mixHex(normalized, '#FFFFFF', 0.105)).toUpperCase();
+    return { id: 'custom', name: normalized, bg: normalized, surface, surface2 };
+  },
+
+  hexToRgba(hex, alpha) {
+    const clean = String(hex || '').replace('#', '');
+    if (clean.length !== 6) return 'rgba(34, 36, 41, ' + alpha + ')';
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
+  },
+
+  applyDarkThemeVars(appearance) {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement.style;
+    const varNames = [
+      '--bg', '--surface', '--surface-2',
+      '--surface-68', '--surface-72', '--surface-76', '--surface-78',
+      '--surface-82', '--surface-86', '--surface-88', '--surface-90', '--surface-94', '--surface-96',
+    ];
+    if (appearance && appearance.theme === 'dark') {
+      const pal = this.resolveDarkBgPalette(appearance.darkBgColor);
+      root.setProperty('--bg', pal.bg);
+      root.setProperty('--surface', pal.surface);
+      root.setProperty('--surface-2', pal.surface2);
+      root.setProperty('--surface-68', this.hexToRgba(pal.surface, 0.68));
+      root.setProperty('--surface-72', this.hexToRgba(pal.surface, 0.72));
+      root.setProperty('--surface-76', this.hexToRgba(pal.surface, 0.76));
+      root.setProperty('--surface-78', this.hexToRgba(pal.surface, 0.78));
+      root.setProperty('--surface-82', this.hexToRgba(pal.surface, 0.82));
+      root.setProperty('--surface-86', this.hexToRgba(pal.surface, 0.86));
+      root.setProperty('--surface-88', this.hexToRgba(pal.surface, 0.88));
+      root.setProperty('--surface-90', this.hexToRgba(pal.surface, 0.90));
+      root.setProperty('--surface-94', this.hexToRgba(pal.surface, 0.94));
+      root.setProperty('--surface-96', this.hexToRgba(pal.surface, 0.96));
+    } else {
+      varNames.forEach((v) => root.removeProperty(v));
+    }
+  },
+
   deriveSecondaryColor(hex) {
     const clean = (hex || '').replace('#', '');
     if (clean.length !== 6) return hex;
@@ -490,6 +555,7 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
       cfg.appearance = Object.assign(
         {
           theme: 'dark',
+          darkBgColor: '#18191C',
           accentColor: '#E07A4B',
           glowIntensity: 'vivid',
           animateGlow: true,
@@ -502,6 +568,7 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
         },
         cfg.appearance || {}
       );
+      cfg.appearance.darkBgColor = this.resolveDarkBgPalette(cfg.appearance.darkBgColor).bg;
       cfg.appearance.animateGlow = cfg.appearance.animateGlow !== false;
       cfg.appearance.showLockClock = cfg.appearance.showLockClock !== undefined ? Boolean(cfg.appearance.showLockClock) : true;
       cfg.rules = Array.isArray(cfg.rules)
@@ -2028,6 +2095,16 @@ html.dark {
   --bg: #18191c;
   --surface: #222429;
   --surface-2: #2b2d33;
+  --surface-68: rgba(34, 36, 41, 0.68);
+  --surface-72: rgba(34, 36, 41, 0.72);
+  --surface-76: rgba(34, 36, 41, 0.76);
+  --surface-78: rgba(34, 36, 41, 0.78);
+  --surface-82: rgba(34, 36, 41, 0.82);
+  --surface-86: rgba(34, 36, 41, 0.86);
+  --surface-88: rgba(34, 36, 41, 0.88);
+  --surface-90: rgba(34, 36, 41, 0.90);
+  --surface-94: rgba(34, 36, 41, 0.94);
+  --surface-96: rgba(34, 36, 41, 0.96);
   --border: rgba(242, 236, 228, 0.09);
   --text: #f2ece4;
   --muted: #9397a1;
@@ -2239,7 +2316,7 @@ html.dark .card-halo {
 }
 html.dark .panel-card {
   border-color: rgba(242, 236, 228, 0.1);
-  background: rgba(34, 36, 41, 0.82);
+  background: var(--surface-82);
 }
 .pill-field {
   width: 100%;
@@ -2255,7 +2332,6 @@ html.dark .panel-card {
 .split-row {
   display: flex;
   align-items: stretch;
-  gap: 4px;
   margin-bottom: 14px;
 }
 .input-shell {
@@ -2263,7 +2339,7 @@ html.dark .panel-card {
   min-width: 0;
   display: flex;
   align-items: center;
-  border-radius: 999px 6px 6px 999px;
+  border-radius: 999px;
   background: var(--pill);
   transition: box-shadow 0.3s ease, border-color 0.3s ease, background-color 0.2s ease;
 }
@@ -2299,7 +2375,7 @@ html.dark .split-input.is-error::placeholder {
 }
 .mode-badge {
   flex-shrink: 0;
-  margin-right: 10px;
+  margin-right: 4px;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--pill);
@@ -2310,24 +2386,24 @@ html.dark .split-input.is-error::placeholder {
   letter-spacing: 0.05em;
 }
 .split-eye {
-  width: 56px;
   flex-shrink: 0;
-  border-radius: 6px 999px 999px 6px;
-  background: var(--pill);
+  padding: 0 16px 0 8px;
+  border-radius: 0 999px 999px 0;
+  background: transparent;
   border: none;
   color: var(--muted);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: color 0.15s ease;
 }
 .split-eye:hover {
-  background: rgba(24, 25, 28, 0.08);
+  background: transparent;
   color: var(--text);
 }
 html.dark .split-eye:hover {
-  background: rgba(242, 236, 228, 0.13);
+  background: transparent;
   color: #F2ECE4;
 }
 .bloom-btn {
@@ -2510,7 +2586,7 @@ html.dark .latch-dd-trigger.latch-dd-inline.open {
   transform: translateY(4px) scale(0.97);
 }
 html.dark .latch-dd-menu {
-  background: rgba(34, 36, 41, 0.96);
+  background: var(--surface-96);
 }
 .latch-dd-menu.open {
   opacity: 1;
@@ -2905,45 +2981,61 @@ html.dark .dur-num-wrap:focus-within {
       .glow-a { width: 560px; height: 520px; top: -120px; right: -60px; }
       .glow-b { width: 480px; height: 440px; bottom: -120px; left: -60px; }
       .card-wrap { position: relative; z-index: 2; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
-      h1 { margin: 0 0 20px; font-size: 24px; font-weight: 600; letter-spacing: -0.025em; overflow-wrap: break-word; }
+      h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.025em; overflow-wrap: break-word; }
       .err { color: #ef4444; font-size: 12px; margin-bottom: 12px; display: none; }
       .stealth-note { margin: 0 0 14px; font-size: 12px; font-weight: 500; color: var(--muted); display: none; }
       .lock-clock { display: none; user-select: none; flex-direction: column; }
-      .lock-clock-time { font-size: clamp(58px, 6.2vw, 84px); font-weight: 600; letter-spacing: -0.035em; line-height: 0.96; font-variant-numeric: tabular-nums; white-space: nowrap; }
-      .lock-clock-date { font-size: 14px; font-weight: 500; margin-top: 8px; color: rgba(24, 25, 28, 0.88); text-shadow: 0 1px 12px rgba(255, 255, 255, 0.55); }
-      html.dark .lock-clock-date { color: rgba(242, 236, 228, 0.92); text-shadow: 0 1px 12px rgba(0, 0, 0, 0.45); }
-      body.layout-editorial-split .lock-clock-time,
+      .lock-clock-time { font-size: clamp(56px, 6.2vw, 76px); font-weight: 700; letter-spacing: -0.04em; line-height: 0.94; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .lock-clock-date { font-size: clamp(13px, 1.3vw, 15px); font-weight: 500; letter-spacing: 0.01em; margin-top: 10px; color: rgba(24, 25, 28, 0.65); }
+      html.dark .lock-clock-date { color: rgba(242, 236, 228, 0.7); }
       body.layout-side-sheet .lock-clock-time,
       body.layout-corner-dock .lock-clock-time,
       body.layout-compact-bar .lock-clock-time,
       body.layout-top-ribbon .lock-clock-time,
-      body.layout-minimal-spotlight .lock-clock-time { font-size: clamp(68px, 8vw, 106px); }
+      body.layout-minimal-spotlight .lock-clock-time { font-size: clamp(64px, 7.6vw, 94px); }
 
-      /* 2. Split Horizon layout */
-      body.layout-editorial-split { display: grid; grid-template-columns: 1fr 1fr; }
-      body.layout-editorial-split .glow-layer { width: 50vw; right: auto; }
-      .split-hero { display: none; padding: 56px; position: relative; z-index: 2; flex-direction: column; justify-content: center; align-items: flex-start; gap: 16px; min-height: 100vh; }
+      .card-subtitle { display: none; margin: 4px 0 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
+      .split-head { margin-bottom: 0; }
+      body.layout-glass-card .split-head { margin-bottom: 20px; text-align: center; }
+
+      /* 1. Frosted Halo Centered Card (standalone clock outside halo) */
+      .card-clock-bar { display: none; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+      .card-clock-time { font-size: clamp(46px, 4.6vw, 54px); font-weight: 700; letter-spacing: -0.04em; line-height: 0.94; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .card-clock-date { display: block; font-size: 13px; font-weight: 500; color: var(--muted); line-height: 1.3; }
+      body.layout-glass-card .panel-card { width: 384px; padding: 28px; text-align: center; }
+      body.layout-glass-card #cardTitle { text-align: center; }
+
+      /* 2. Split Card layout (Two-column gradient showcase + matte unlock controls) */
+      .panel-main { display: contents; }
+      .split-hero { display: none; width: 308px; min-height: 320px; flex-shrink: 0; border-radius: 18px; position: relative; overflow: hidden; padding: 28px; flex-direction: column; justify-content: space-between; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+      .split-hero-top, .split-hero-bottom { position: relative; z-index: 1; }
+      .split-hero-bottom { padding-top: 20px; }
       body.layout-editorial-split .split-hero { display: flex; }
-      body.layout-editorial-split .card-wrap { background: var(--bg); min-height: 100vh; border-left: 1px solid var(--border); padding: 48px; }
-      body.layout-editorial-split .card-halo { background: none; box-shadow: none; padding: 0; }
-      body.layout-editorial-split .panel-card { background: transparent; border: none; backdrop-filter: none; padding: 0; width: 380px; max-width: 100%; }
-      body.layout-editorial-split #cardTitle { font-size: 24px; margin-bottom: 24px; }
-      body.layout-editorial-split .split-row { margin-bottom: 18px; }
-      body.layout-editorial-split .input-shell { background: transparent; border-radius: 0; border-bottom: 1px solid var(--border); }
-      body.layout-editorial-split .input-shell.is-error { box-shadow: 0 8px 16px -10px rgba(239, 68, 68, 0.38); border-bottom-color: rgba(239, 68, 68, 0.8); }
-      body.layout-editorial-split .split-input { padding: 15px 10px 15px 0; font-size: 15px; }
-      body.layout-editorial-split .split-eye { background: transparent; border-radius: 0; border-bottom: 1px solid var(--border); width: 44px; }
-      body.layout-editorial-split .split-eye:hover { background: transparent; color: var(--text); }
-      body.layout-editorial-split .split-row:focus-within .input-shell,
-      body.layout-editorial-split .split-row:focus-within .split-eye { background: transparent; border-bottom-color: var(--text); }
-      body.layout-editorial-split .bloom-btn { padding: 16px 24px; font-size: 15px; }
+      body.layout-editorial-split:not(.has-clock) .split-hero { justify-content: flex-end; }
+      body.layout-editorial-split:not(.profile-cover) #mainLockClock { display: none !important; }
+      body.layout-editorial-split #splitClock { text-align: left; }
+      body.layout-editorial-split #splitClock .lock-clock-time { font-size: clamp(46px, 4.6vw, 58px); }
+      body.layout-editorial-split #splitClock .lock-clock-date { color: inherit; opacity: 0.8; margin-top: 8px; font-size: 13px; }
+      body.layout-editorial-split .card-halo { background: none; box-shadow: none; padding: 0; width: 100%; max-width: 740px; }
+      body.layout-editorial-split .panel-card { width: 100%; max-width: 740px; padding: 10px; border-radius: 28px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 24px 70px rgba(24, 25, 28, 0.08); backdrop-filter: none; display: flex; flex-direction: row; align-items: stretch; gap: 10px; }
+      html.dark body.layout-editorial-split .panel-card { border-color: rgba(242, 236, 228, 0.12); box-shadow: 0 28px 72px rgba(0, 0, 0, 0.48); }
+      body.layout-editorial-split .panel-main { display: flex; flex-direction: column; justify-content: center; flex: 1; min-width: 0; padding: 24px 28px; }
+      body.layout-editorial-split .split-head { display: block; margin-bottom: 20px; }
+      body.layout-editorial-split #cardTitle { font-size: 22px; margin-bottom: 0; }
+      body.layout-editorial-split .card-subtitle { display: block; }
+      body.layout-editorial-split .split-row { margin-bottom: 12px; }
+      .side-domain-group { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 100%; }
 
       /* 3. Spotlight frameless layout */
+      body.layout-minimal-spotlight .card-wrap { gap: 12px; }
       body.layout-minimal-spotlight .card-halo { background: none; box-shadow: none; padding: 0; }
-      body.layout-minimal-spotlight .panel-card { background: transparent; border: none; backdrop-filter: none; padding: 0; width: 368px; text-align: center; }
-      body.layout-minimal-spotlight h1 { font-size: 28px; margin-bottom: 20px; }
-      body.layout-minimal-spotlight .input-shell,
-      body.layout-minimal-spotlight .split-eye {
+      body.layout-minimal-spotlight .panel-card { background: transparent; border: none; backdrop-filter: none; padding: 0; width: 356px; text-align: center; }
+      .spotlight-rule { display: none; width: 32px; height: 1px; margin: 0 auto 12px; background: rgba(24, 25, 28, 0.2); }
+      html.dark .spotlight-rule { background: rgba(242, 236, 228, 0.2); }
+      body.layout-minimal-spotlight.has-clock .spotlight-rule { display: block; }
+      body.layout-minimal-spotlight .split-head { margin-bottom: 18px; }
+      body.layout-minimal-spotlight h1 { font-size: 23px; margin-bottom: 0; }
+      body.layout-minimal-spotlight .input-shell {
         background: rgba(255, 255, 255, 0.72);
         border: 1px solid #ffffff;
         backdrop-filter: blur(24px);
@@ -2952,22 +3044,13 @@ html.dark .dur-num-wrap:focus-within {
       body.layout-minimal-spotlight .input-shell:focus-within {
         background: rgba(255, 255, 255, 0.9);
       }
-      body.layout-minimal-spotlight .split-eye:hover {
-        background: rgba(255, 255, 255, 0.88);
-        color: var(--text);
-      }
-      html.dark body.layout-minimal-spotlight .input-shell,
-      html.dark body.layout-minimal-spotlight .split-eye {
-        background: rgba(34, 36, 41, 0.68);
+      html.dark body.layout-minimal-spotlight .input-shell {
+        background: var(--surface-68);
         border: 1px solid rgba(242, 236, 228, 0.15);
       }
       html.dark body.layout-minimal-spotlight .input-shell:focus-within {
-        background: rgba(34, 36, 41, 0.78);
+        background: var(--surface-78);
         border-color: rgba(242, 236, 228, 0.35);
-      }
-      html.dark body.layout-minimal-spotlight .split-eye:hover {
-        background: rgba(34, 36, 41, 0.82);
-        color: #F2ECE4;
       }
       body.layout-minimal-spotlight .input-shell.is-error {
         border-color: rgba(239, 68, 68, 0.7);
@@ -2978,6 +3061,7 @@ html.dark .dur-num-wrap:focus-within {
       body.layout-compact-bar { flex-direction: column; justify-content: space-between; padding: 48px 24px; }
       .bar-header { display: none; position: relative; z-index: 2; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; flex: 1; width: 100%; }
       body.layout-compact-bar .bar-header { display: flex; }
+      body.layout-compact-bar .split-head,
       body.layout-compact-bar #cardTitle { display: none; }
       body.layout-compact-bar .card-wrap { flex-direction: column; align-items: center; gap: 10px; margin-top: auto; }
       body.layout-compact-bar .card-halo { background: none; box-shadow: none; padding: 0; border-radius: 999px; }
@@ -2989,47 +3073,53 @@ html.dark .dur-num-wrap:focus-within {
       body.layout-compact-bar .split-row { flex: 1; margin: 0; }
       body.layout-compact-bar .input-shell,
       body.layout-compact-bar .input-shell:focus-within,
-      html.dark body.layout-compact-bar .input-shell:focus-within,
-      body.layout-compact-bar .split-eye,
-      body.layout-compact-bar .split-eye:hover,
-      html.dark body.layout-compact-bar .split-eye:hover { background: transparent; }
-      body.layout-compact-bar .split-eye:hover,
-      html.dark body.layout-compact-bar .split-eye:hover { color: var(--text); }
+      html.dark body.layout-compact-bar .input-shell:focus-within { background: transparent; }
+      body.layout-compact-bar .split-eye { padding: 0 12px 0 6px; }
       body.layout-compact-bar .input-shell.is-error { box-shadow: none; }
       body.layout-compact-bar .bloom-btn { width: auto; padding: 12px 26px; flex-shrink: 0; }
 
       /* 5. Side Sheet layout */
-      .side-sheet-hero { display: none; flex: 1; padding: 56px; position: relative; z-index: 2; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 16px; min-height: 100vh; }
+      .side-sheet-hero { display: none; flex: 1; padding: 48px 56px; position: relative; z-index: 2; flex-direction: column; justify-content: center; align-items: flex-start; min-height: 100vh; }
+      .side-hero-inner { display: flex; flex-direction: column; align-items: flex-start; gap: 24px; max-width: 100%; }
       body.layout-side-sheet { justify-content: space-between; align-items: stretch; }
       body.layout-side-sheet .side-sheet-hero { display: flex; }
-      body.layout-side-sheet .card-wrap { width: clamp(460px, 36vw, 560px); min-height: 100vh; flex-shrink: 0; border-left: 1px solid var(--border); background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); padding: 40px 34px; }
-      html.dark body.layout-side-sheet .card-wrap { background: rgba(34, 36, 41, 0.75); }
+      body.layout-side-sheet .card-wrap { width: clamp(400px, 34vw, 480px); min-height: 100vh; flex-shrink: 0; border-left: 1px solid var(--border); background: rgba(255, 255, 255, 0.78); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); padding: 40px 34px; }
+      html.dark body.layout-side-sheet .card-wrap { background: var(--surface-76); }
       body.layout-side-sheet .card-halo { background: none; box-shadow: none; padding: 0; width: 100%; }
-      body.layout-side-sheet .panel-card { background: transparent; border: none; backdrop-filter: none; padding: 0; width: 100%; max-width: 332px; margin: 0 auto; }
-      body.layout-side-sheet #cardTitle { font-size: 24px; margin-bottom: 22px; }
+      body.layout-side-sheet .panel-card { background: transparent; border: none; backdrop-filter: none; padding: 0; width: 100%; max-width: 320px; margin: 0 auto; }
+      body.layout-side-sheet .split-head { margin-bottom: 20px; }
+      body.layout-side-sheet #cardTitle { font-size: 24px; margin-bottom: 0; }
+      body.layout-side-sheet .card-subtitle { display: block; }
       body.layout-side-sheet .split-input { padding: 15px 8px 15px 20px; font-size: 15px; }
-      body.layout-side-sheet .split-eye { width: 58px; }
+      body.layout-side-sheet .split-eye { padding: 0 18px 0 8px; }
       body.layout-side-sheet .bloom-btn { padding: 16px 24px; font-size: 15px; }
 
       /* 6. Corner Dock layout */
       .corner-hero { display: none; position: relative; z-index: 2; max-width: 480px; flex-direction: column; align-items: flex-start; gap: 12px; }
       body.layout-corner-dock { flex-direction: column; align-items: stretch; justify-content: space-between; padding: 48px; }
       body.layout-corner-dock .corner-hero { display: flex; }
-      body.layout-corner-dock #cardTitle { display: none; }
+      body.layout-corner-dock.has-clock #cornerHeading { display: none; }
+      body.layout-corner-dock .split-head { margin-bottom: 14px; }
+      body.layout-corner-dock #cardTitle { display: block; font-size: 18px; margin-bottom: 0; }
+      body.layout-corner-dock .panel-card { width: 356px; padding: 24px; }
       body.layout-corner-dock .card-wrap { flex-direction: row; align-items: flex-end; justify-content: flex-end; margin-top: auto; }
 
       /* 7. Top Ribbon layout */
       body.layout-top-ribbon { flex-direction: column; justify-content: flex-start; align-items: stretch; padding: 36px; }
       body.layout-top-ribbon .card-wrap { width: 100%; flex-direction: column; align-items: center; gap: 10px; }
-      body.layout-top-ribbon .card-halo { background: none; box-shadow: none; padding: 0; width: 100%; max-width: 780px; border-radius: 999px; }
+      body.layout-top-ribbon .card-halo { background: none; box-shadow: none; padding: 0; width: 100%; max-width: 760px; border-radius: 999px; }
       body.layout-top-ribbon .panel-card { width: 100%; max-width: 100%; padding: 10px 18px; border-radius: 999px; display: flex; align-items: center; justify-content: space-between; gap: 16px; box-shadow: 0 18px 48px rgba(24, 25, 28, 0.08); }
       html.dark body.layout-top-ribbon .panel-card { box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4); border-color: rgba(242, 236, 228, 0.14); }
+      body.layout-top-ribbon .split-head { margin: 0; min-width: 0; }
       body.layout-top-ribbon #cardTitle { font-size: 17px; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      body:not(.has-clock):not(.layout-editorial-split):not(.layout-side-sheet):not(.layout-top-ribbon):not(.layout-minimal-spotlight) #cardTitle { font-size: 28px; line-height: 1.15; }
+      body:not(.has-clock):not(.layout-editorial-split):not(.layout-side-sheet):not(.layout-top-ribbon):not(.layout-minimal-spotlight):not(.layout-corner-dock) #cardTitle { font-size: 28px; line-height: 1.15; }
       body.layout-minimal-spotlight:not(.has-clock) #cardTitle { font-size: 34px; line-height: 1.12; }
-      body.layout-editorial-split:not(.has-clock) #splitHeading { font-size: clamp(32px, 3.4vw, 42px) !important; line-height: 1.12; }
-      body.layout-side-sheet:not(.has-clock) #sideSheetHeading { font-size: clamp(34px, 3.6vw, 44px) !important; line-height: 1.12; }
-      body.layout-corner-dock:not(.has-clock) #cornerHeading { font-size: clamp(30px, 3.2vw, 40px) !important; line-height: 1.12; }
+      body.layout-minimal-spotlight.has-clock #cardTitle { font-size: 23px; line-height: 1.14; }
+      body.layout-editorial-split.has-clock #splitHeading { font-size: clamp(20px, 2vw, 24px) !important; line-height: 1.12; opacity: 0.95; }
+      body.layout-editorial-split:not(.has-clock) #splitHeading { font-size: clamp(26px, 2.8vw, 32px) !important; line-height: 1.1; }
+      body.layout-side-sheet.has-clock #sideSheetHeading { font-size: clamp(24px, 2.4vw, 30px) !important; line-height: 1.1; }
+      body.layout-side-sheet:not(.has-clock) #sideSheetHeading { font-size: clamp(34px, 3.6vw, 44px) !important; line-height: 1.08; }
+      body.layout-corner-dock:not(.has-clock) #cornerHeading { font-size: clamp(30px, 3.2vw, 40px) !important; line-height: 1.1; }
       body.layout-compact-bar:not(.has-clock) #barHeading { font-size: clamp(32px, 3.4vw, 40px) !important; line-height: 1.12; }
       body.layout-top-ribbon:not(.has-clock) #cardTitle { font-size: 20px; line-height: 1.2; }
       body.layout-inset-banner:not(.has-clock) #insetHeading { font-size: 27px !important; line-height: 1.15; }
@@ -3038,21 +3128,30 @@ html.dark .dur-num-wrap:focus-within {
       body.layout-top-ribbon .split-input { padding: 10px 6px 10px 16px; font-size: 13px; }
       body.layout-top-ribbon .input-shell:focus-within,
       html.dark body.layout-top-ribbon .input-shell:focus-within { background: var(--pill); }
-      body.layout-top-ribbon .split-eye { width: 42px; }
+      body.layout-top-ribbon .split-eye { padding: 0 12px 0 6px; }
       body.layout-top-ribbon .split-eye:hover { color: var(--text); }
       body.layout-top-ribbon .bloom-btn { width: auto; padding: 10px 20px; font-size: 13px; flex-shrink: 0; }
       .top-ribbon-clock-wrap { display: none; position: relative; z-index: 2; flex: 1; align-items: center; justify-content: center; }
 
       /* 8. Inset Gradient Header Card layout */
-      .inset-header { display: none; position: relative; height: 128px; border-radius: 20px; overflow: hidden; align-items: flex-end; padding: 20px; }
+      .inset-header { display: none; position: relative; min-height: 112px; border-radius: 20px; overflow: hidden; flex-direction: column; align-items: center; text-align: center; justify-content: center; padding: 20px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22); }
       body.layout-inset-banner .inset-header { display: flex; }
+      body.layout-inset-banner.has-clock .inset-header { min-height: 168px; height: auto; justify-content: center; gap: 10px; }
+      .inset-clock-row { display: none; position: relative; z-index: 1; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
+      body.layout-inset-banner.has-clock .inset-clock-row { display: flex; }
+      .inset-clock-time { font-size: clamp(44px, 4.4vw, 50px); font-weight: 700; letter-spacing: -0.04em; line-height: 0.94; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .inset-clock-date { display: block; font-size: 12px; font-weight: 500; opacity: 0.82; }
+      body.layout-inset-banner:not(.profile-cover) #mainLockClock { display: none !important; }
+      body.layout-inset-banner.has-clock #insetHeading { font-size: 22px !important; line-height: 1.15; }
       body.layout-inset-banner .glow-a,
       body.layout-inset-banner .glow-b { display: none; }
       body.layout-inset-banner .card-halo { background: none; box-shadow: none; padding: 0; }
-      body.layout-inset-banner .panel-card { width: 380px; padding: 10px; border-radius: 28px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 24px 64px rgba(24, 25, 28, 0.08); backdrop-filter: none; }
-      html.dark body.layout-inset-banner .panel-card { box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45); }
+      body.layout-inset-banner .panel-card { width: 388px; padding: 10px; border-radius: 28px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 24px 64px rgba(24, 25, 28, 0.08); backdrop-filter: none; }
+      html.dark body.layout-inset-banner .panel-card { border-color: rgba(242, 236, 228, 0.12); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48); }
+      body.layout-inset-banner .split-head,
       body.layout-inset-banner #cardTitle { display: none; }
-      body.layout-inset-banner #unlockForm { padding: 18px 14px 14px; }
+      body.layout-inset-banner #unlockForm { padding: 16px 14px 10px; }
+      body.layout-inset-banner .lock-footer { padding: 0 14px 10px; }
       body.layout-inset-banner .err { padding: 12px 14px 0; margin-bottom: 0; }
       body.layout-inset-banner #cardStealthNote { padding: 12px 14px 0; margin-bottom: 0; }
       .lock-footer { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
@@ -3067,7 +3166,7 @@ html.dark .dur-num-wrap:focus-within {
       /* Recovery modal isolated from lock-screen layout overrides */
       #recoveryModal { display: none; position: fixed; inset: 0; z-index: 30; align-items: center; justify-content: center; padding: 20px; background: rgba(16, 17, 20, 0.56); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
       .rec-card { width: 400px; max-width: calc(100vw - 32px); padding: 28px; border-radius: 26px; border: 1px solid #ffffff; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); box-shadow: 0 24px 64px rgba(24, 25, 28, 0.14); text-align: left; }
-      html.dark .rec-card { border-color: rgba(242, 236, 228, 0.12); background: rgba(34, 36, 41, 0.94); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.54); }
+      html.dark .rec-card { border-color: rgba(242, 236, 228, 0.12); background: var(--surface-94); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.54); }
       #recoveryModal .pill-field,
       #recoveryModal .rec-shell { width: 100%; border-radius: 999px; background: rgba(24, 25, 28, 0.05); border: 1px solid rgba(24, 25, 28, 0.08); color: var(--text); transition: background 0.15s ease, border-color 0.15s ease; }
       html.dark #recoveryModal .pill-field,
@@ -3089,6 +3188,9 @@ html.dark .dur-num-wrap:focus-within {
       body.profile-cover .bar-header,
       body.profile-cover .top-ribbon-clock-wrap,
       body.profile-cover .inset-header,
+      body.profile-cover #cardClockBar,
+      body.profile-cover #spotlightRule,
+      body.profile-cover #cardSubtitle,
       body.profile-cover #unlockForm,
       body.profile-cover #forgotWrap,
       body.profile-cover #errorBox,
@@ -3098,14 +3200,14 @@ html.dark .dur-num-wrap:focus-within {
       body.profile-cover .card-wrap { width: 100% !important; min-height: 0 !important; border: none !important; background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; padding: 0 !important; margin: 0 !important; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
       body.profile-cover .card-halo { background: none !important; box-shadow: none !important; border-radius: 0 !important; padding: 0 !important; }
       body.profile-cover .panel-card { width: auto !important; max-width: 100% !important; padding: 0 !important; border: none !important; border-radius: 0 !important; background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important; text-align: center; display: flex !important; align-items: center; justify-content: center; }
+      body.profile-cover .split-head { display: block !important; margin: 0 !important; }
       body.profile-cover #cardTitle { display: block !important; margin: 0 !important; font-size: clamp(26px, 2.8vw, 34px) !important; line-height: 1.15 !important; font-weight: 600; letter-spacing: -0.025em; text-align: center; }
       body.profile-cover:not(.has-clock) #cardTitle { font-size: clamp(32px, 3.4vw, 40px) !important; line-height: 1.12 !important; }
 
-      @media (max-width: 600px) {
-        body.layout-editorial-split { grid-template-columns: 1fr; }
-        body.layout-editorial-split .glow-layer { width: 100vw; height: 40vh; }
-        .split-hero { min-height: 36vh; padding: 28px; }
-        body.layout-editorial-split .card-wrap { min-height: 64vh; border-left: none; border-top: 1px solid var(--border); }
+      @media (max-width: 640px) {
+        body.layout-editorial-split .panel-card { flex-direction: column; width: 420px; }
+        .split-hero { width: 100%; min-height: 164px; padding: 22px; }
+        body.layout-editorial-split .panel-main { padding: 16px 14px 12px; }
         body.layout-side-sheet { flex-direction: column; }
         .side-sheet-hero { min-height: 40vh; padding: 28px; }
         body.layout-side-sheet .card-wrap { width: 100%; min-height: auto; border-left: none; border-top: 1px solid var(--border); }
@@ -3125,14 +3227,13 @@ html.dark .dur-num-wrap:focus-within {
       <div id="bgPattern" class="bg-pattern"></div>
     </div>
 
-    <aside class="split-hero animate-lock-enter">
-      <div id="splitClock" class="lock-clock" style="text-align:left;"><div class="lock-clock-time"></div><div class="lock-clock-date"></div></div>
-      <div style="font-size: clamp(26px, 2.8vw, 36px); line-height: 1.12; font-weight: 600; letter-spacing: -0.025em; overflow-wrap: break-word;" id="splitHeading">Locked</div>
-    </aside>
-
     <div class="side-sheet-hero animate-lock-enter">
-      <div id="sideClock" class="lock-clock" style="text-align:left;"><div class="lock-clock-time"></div><div class="lock-clock-date"></div></div>
-      <div style="font-size: clamp(28px, 3vw, 38px); line-height: 1.12; font-weight: 600; letter-spacing: -0.025em; overflow-wrap: break-word;" id="sideSheetHeading">Locked</div>
+      <div class="side-hero-inner">
+        <div id="sideClock" class="lock-clock" style="text-align:left;"><div class="lock-clock-time"></div><div class="lock-clock-date"></div></div>
+        <div class="side-domain-group">
+          <div style="font-size: clamp(28px, 3vw, 36px); line-height: 1.08; font-weight: 600; letter-spacing: -0.025em; overflow-wrap: break-word;" id="sideSheetHeading">Locked</div>
+        </div>
+      </div>
     </div>
 
     <div class="corner-hero animate-lock-enter">
@@ -3151,48 +3252,71 @@ html.dark .dur-num-wrap:focus-within {
       <div id="mainLockClock" class="lock-clock" style="text-align:center;"><div class="lock-clock-time"></div><div class="lock-clock-date"></div></div>
       <div class="card-halo">
         <div class="panel-card" id="lockPanelCard">
+          <div id="splitHeroPanel" class="split-hero">
+            <div id="splitPattern" class="bg-pattern" style="opacity: 0.6;"></div>
+            <div class="split-hero-top">
+              <div id="splitClock" class="lock-clock"><div class="lock-clock-time"></div><div class="lock-clock-date"></div></div>
+            </div>
+            <div class="split-hero-bottom">
+              <h2 id="splitHeading" style="margin: 0; font-weight: 600; letter-spacing: -0.025em; overflow-wrap: break-word;">Locked</h2>
+            </div>
+          </div>
           <div id="insetHeader" class="inset-header">
             <div id="insetPattern" class="bg-pattern" style="opacity: 0.6;"></div>
-            <h2 id="insetHeading" style="position: relative; z-index: 1; margin: 0; width: 100%; font-size: 24px; font-weight: 600; letter-spacing: -0.025em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Locked</h2>
-          </div>
-          <h1 id="cardTitle">Unlock</h1>
-          <p id="cardStealthNote" class="stealth-note"></p>
-          <form id="unlockForm">
-            <div class="split-row">
-              <div class="input-shell" id="lockInputShell">
-                <input class="split-input" id="secretInput" type="password" placeholder="Enter Password" autofocus />
-                <span class="mode-badge" id="modeBadge">Master</span>
-              </div>
-              <button class="split-eye" type="button" id="toggleEye" aria-label="Show password">${EYE_OPEN_SVG}</button>
+            <div id="insetClockRow" class="inset-clock-row">
+              <span id="insetClockTime" class="inset-clock-time"></span>
+              <span id="insetClockDate" class="inset-clock-date"></span>
             </div>
-            <div id="unlock15Wrap" class="dur-toggle-wrap" style="display: none; margin-bottom: 12px;">
-              <div id="unlock15Row" class="dur-toggle-row">
-                <span class="dur-text-group">
-                  <label for="unlock15Check" class="dur-text-label">Unlock for</label>
-                  <span class="hover-tip">
-                    <span class="dur-num-wrap">
-                      <input id="unlockDurationInput" class="dur-num-input no-spinners" type="text" inputmode="numeric" value="15" aria-label="Unlock duration minutes" />
-                      <span class="dur-step-col">
-                        <button type="button" id="unlockDurationUp" class="dur-step-btn" tabindex="-1" aria-label="Increase minutes">${STEP_UP_10}</button>
-                        <button type="button" id="unlockDurationDown" class="dur-step-btn" tabindex="-1" aria-label="Decrease minutes">${STEP_DOWN_10}</button>
+            <h2 id="insetHeading" style="position: relative; z-index: 1; margin: 0; max-width: 100%; font-size: 24px; font-weight: 600; letter-spacing: -0.025em; text-align: center; overflow-wrap: break-word; line-height: 1.15;">Locked</h2>
+          </div>
+          <div class="panel-main">
+            <div id="cardClockBar" class="card-clock-bar">
+              <span id="cardClockTime" class="card-clock-time"></span>
+              <span id="cardClockDate" class="card-clock-date"></span>
+            </div>
+            <div id="spotlightRule" class="spotlight-rule" aria-hidden="true"></div>
+            <div class="split-head">
+              <h1 id="cardTitle">Unlock</h1>
+              <p id="cardSubtitle" class="card-subtitle">Enter your password to continue</p>
+            </div>
+            <p id="cardStealthNote" class="stealth-note"></p>
+            <form id="unlockForm">
+              <div class="split-row">
+                <div class="input-shell" id="lockInputShell">
+                  <input class="split-input" id="secretInput" type="password" placeholder="Enter Password" autofocus />
+                  <span class="mode-badge" id="modeBadge">Master</span>
+                  <button class="split-eye" type="button" id="toggleEye" aria-label="Show password">${EYE_OPEN_SVG}</button>
+                </div>
+              </div>
+              <button class="bloom-btn" id="unlockBtn" type="submit">${LOCK_OUTLINE_14}<span>Unlock</span></button>
+              <div id="unlock15Wrap" class="dur-toggle-wrap" style="display: none; margin-top: 12px; margin-bottom: 0;">
+                <div id="unlock15Row" class="dur-toggle-row">
+                  <span class="dur-text-group">
+                    <label for="unlock15Check" class="dur-text-label">Unlock for</label>
+                    <span class="hover-tip">
+                      <span class="dur-num-wrap">
+                        <input id="unlockDurationInput" class="dur-num-input no-spinners" type="text" inputmode="numeric" value="15" aria-label="Unlock duration minutes" />
+                        <span class="dur-step-col">
+                          <button type="button" id="unlockDurationUp" class="dur-step-btn" tabindex="-1" aria-label="Increase minutes">${STEP_UP_10}</button>
+                          <button type="button" id="unlockDurationDown" class="dur-step-btn" tabindex="-1" aria-label="Decrease minutes">${STEP_DOWN_10}</button>
+                        </span>
                       </span>
+                      <span class="tip-box unlock15-tip" role="tooltip">Unlocks this page for a fixed 15 minutes regardless of activity, then re-locks automatically—even while you are active.</span>
                     </span>
+                    <label for="unlock15Check" class="dur-text-label">min</label>
+                  </span>
+                  <span class="hover-tip">
+                    <input type="checkbox" id="unlock15Check" class="latch-toggle" aria-label="Unlock for selected minutes" />
                     <span class="tip-box unlock15-tip" role="tooltip">Unlocks this page for a fixed 15 minutes regardless of activity, then re-locks automatically—even while you are active.</span>
                   </span>
-                  <label for="unlock15Check" class="dur-text-label">min</label>
-                </span>
-                <span class="hover-tip">
-                  <input type="checkbox" id="unlock15Check" class="latch-toggle" aria-label="Unlock for selected minutes" />
-                  <span class="tip-box unlock15-tip" role="tooltip">Unlocks this page for a fixed 15 minutes regardless of activity, then re-locks automatically—even while you are active.</span>
-                </span>
+                </div>
               </div>
+            </form>
+            <div id="forgotWrap" class="lock-footer">
+              <button type="button" id="forgotTrigger" class="forgot-trigger">Forgot password?</button>
+              <span id="hideTitleSep" class="footer-sep" style="display: none;" aria-hidden="true"></span>
+              <button type="button" id="hideTitleBtn" class="hide-title-btn" style="display: none;"></button>
             </div>
-            <button class="bloom-btn" id="unlockBtn" type="submit">${LOCK_OUTLINE_14}<span>Unlock</span></button>
-          </form>
-          <div id="forgotWrap" class="lock-footer">
-            <button type="button" id="forgotTrigger" class="forgot-trigger">Forgot password?</button>
-            <span id="hideTitleSep" class="footer-sep" style="display: none;" aria-hidden="true"></span>
-            <button type="button" id="hideTitleBtn" class="hide-title-btn" style="display: none;"></button>
           </div>
         </div>
       </div>
@@ -3264,6 +3388,7 @@ html.dark .dur-num-wrap:focus-within {
   if (isPreview) {
     config.appearance = Object.assign({}, config.appearance || {});
     if (params.get('pTheme')) config.appearance.theme = params.get('pTheme');
+    if (params.get('pDarkBg')) config.appearance.darkBgColor = params.get('pDarkBg');
     if (params.get('pAccent')) config.appearance.accentColor = params.get('pAccent');
     if (params.get('pGlow')) config.appearance.glowIntensity = params.get('pGlow');
     if (params.get('pAnim') !== null) config.appearance.animateGlow = params.get('pAnim') === '1';
@@ -3284,24 +3409,35 @@ html.dark .dur-num-wrap:focus-within {
   const lockScale = Math.max(0.5, Math.min(2.5, Number(config.appearance && config.appearance.lockScale != null ? config.appearance.lockScale : 1)));
   const showLockClock = (mode !== 'profile' || isProfileCover) && Boolean(config.appearance && (config.appearance.showLockClock !== undefined ? config.appearance.showLockClock : true));
   document.documentElement.classList.toggle('dark', isDark);
+  LatchCrypto.applyDarkThemeVars(config.appearance);
   document.body.classList.add('layout-' + layout);
   document.body.classList.toggle('has-clock', showLockClock);
 
   const bgPatEl = document.getElementById('bgPattern');
   const insetPatEl = document.getElementById('insetPattern');
+  const splitPatEl = document.getElementById('splitPattern');
   if (bgPattern === 'none') {
     bgPatEl.style.opacity = '0';
     insetPatEl.style.opacity = '0';
+    if (splitPatEl) splitPatEl.style.opacity = '0';
   } else if (bgPattern === 'grain') {
     bgPatEl.classList.add('pattern-grain');
     bgPatEl.style.opacity = String(bgOpacity * (isDark ? 0.65 : 0.26));
     insetPatEl.classList.add('pattern-grain');
     insetPatEl.style.opacity = String(bgOpacity * 0.55);
+    if (splitPatEl) {
+      splitPatEl.classList.add('pattern-grain');
+      splitPatEl.style.opacity = String(bgOpacity * 0.55);
+    }
   } else {
     bgPatEl.classList.add('pattern-' + bgPattern);
     bgPatEl.style.opacity = String(bgOpacity);
     insetPatEl.classList.add('pattern-' + bgPattern);
     insetPatEl.style.opacity = String(bgOpacity * 0.75);
+    if (splitPatEl) {
+      splitPatEl.classList.add('pattern-' + bgPattern);
+      splitPatEl.style.opacity = String(bgOpacity * 0.75);
+    }
   }
 
   const cardWrapEl = document.querySelector('.card-wrap');
@@ -3437,32 +3573,41 @@ html.dark .dur-num-wrap:focus-within {
       topRibbonClockWrap.style.display = 'flex';
     }
     const clockEl = document.getElementById(activeClockId);
-    if (clockEl) {
+    if (clockEl && (isProfileCover || layout !== 'inset-banner')) {
       clockEl.style.display = 'flex';
-      const timeEl = clockEl.querySelector('.lock-clock-time');
-      const dateEl = clockEl.querySelector('.lock-clock-date');
-      const updateClock = () => {
-        const now = new Date();
-        if (timeEl) timeEl.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        if (dateEl) dateEl.textContent = now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
-      };
-      updateClock();
-      setInterval(updateClock, 1000);
     }
+    const timeEl = clockEl ? clockEl.querySelector('.lock-clock-time') : null;
+    const dateEl = clockEl ? clockEl.querySelector('.lock-clock-date') : null;
+    const cardClockTimeEl = document.getElementById('cardClockTime');
+    const cardClockDateEl = document.getElementById('cardClockDate');
+    const insetClockTimeEl = document.getElementById('insetClockTime');
+    const insetClockDateEl = document.getElementById('insetClockDate');
+    const updateClock = () => {
+      const now = new Date();
+      const tStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const wStr = now.toLocaleDateString([], { weekday: 'long' });
+      const mdStr = now.toLocaleDateString([], { month: 'short', day: 'numeric' });
+      const fullStr = wStr + ', ' + mdStr;
+      if (timeEl) timeEl.textContent = tStr;
+      if (dateEl) dateEl.textContent = fullStr;
+      if (cardClockTimeEl) cardClockTimeEl.textContent = tStr;
+      if (cardClockDateEl) cardClockDateEl.textContent = fullStr;
+      if (insetClockTimeEl) insetClockTimeEl.textContent = tStr;
+      if (insetClockDateEl) insetClockDateEl.textContent = fullStr;
+    };
+    updateClock();
+    setInterval(updateClock, 1000);
   }
 
   if (lockScale !== 1) {
     if (layout === 'side-sheet' && lockScale > 1) {
-      if (cardWrapEl) cardWrapEl.style.width = Math.round(520 * lockScale) + 'px';
+      if (cardWrapEl) cardWrapEl.style.width = Math.round(460 * lockScale) + 'px';
     }
-    const cardTarget = (layout === 'editorial-split' || layout === 'side-sheet')
+    const cardTarget = layout === 'side-sheet'
       ? document.querySelector('.card-wrap .panel-card')
       : document.querySelector('.card-wrap .card-halo');
     const zoomTargets = [
-      document.getElementById('splitHeading'),
-      document.getElementById('splitClock'),
-      document.getElementById('sideSheetHeading'),
-      document.getElementById('sideClock'),
+      document.querySelector('.side-hero-inner'),
       document.querySelector('.corner-hero'),
       document.querySelector('.bar-header'),
       document.getElementById('mainLockClock'),
@@ -3557,12 +3702,18 @@ html.dark .dur-num-wrap:focus-within {
         : 'Locked — ' + (domain || displayUrl);
 
     const cardTitleEl = document.getElementById('cardTitle');
+    const cardSubtitleEl = document.getElementById('cardSubtitle');
     if (isProfileCover) {
       cardTitleEl.textContent = 'Profile Locked';
-    } else if (layout === 'editorial-split') {
-      cardTitleEl.textContent = 'Enter Password';
-    } else if (layout === 'side-sheet') {
+    } else if (layout === 'editorial-split' || layout === 'side-sheet') {
       cardTitleEl.textContent = 'Unlock';
+      if (cardSubtitleEl) {
+        cardSubtitleEl.textContent = layout === 'side-sheet'
+          ? 'Password required to access this page'
+          : 'Enter your password to continue';
+      }
+    } else if (layout === 'corner-dock') {
+      cardTitleEl.textContent = showLockClock ? currentHeading : 'Unlock';
     } else {
       cardTitleEl.textContent = currentHeading;
     }
@@ -3613,8 +3764,14 @@ html.dark .dur-num-wrap:focus-within {
     glowB.style.opacity = vivid ? '0.34' : '0.18';
   }
 
+  const splitHeroPanel = document.getElementById('splitHeroPanel');
+  if (splitHeroPanel) {
+    splitHeroPanel.style.background = 'radial-gradient(circle at 88% 12%, rgba(255,255,255,0.24) 0%, transparent 56%), linear-gradient(145deg, ' + colors[0] + ' 0%, ' + colors[1] + ' 100%)';
+    splitHeroPanel.style.color = LatchCrypto.getContrastText(colors[0]);
+  }
+
   const insetHeader = document.getElementById('insetHeader');
-  insetHeader.style.background = 'linear-gradient(135deg, ' + colors[0] + ' 0%, ' + colors[1] + ' 100%)';
+  insetHeader.style.background = 'radial-gradient(circle at 92% 8%, rgba(255,255,255,0.22) 0%, transparent 56%), linear-gradient(135deg, ' + colors[0] + ' 0%, ' + colors[1] + ' 100%)';
   insetHeader.style.color = LatchCrypto.getContrastText(colors[0]);
 
   const btnBg =
@@ -4546,6 +4703,7 @@ html.dark .dur-num-wrap:focus-within {
   const config = await LatchCrypto.loadState();
   const isDark = config.appearance.theme === 'dark';
   document.documentElement.classList.toggle('dark', isDark);
+  LatchCrypto.applyDarkThemeVars(config.appearance);
   const accent = (config.appearance && config.appearance.accentColor) || '#E07A4B';
   document.documentElement.style.setProperty('--accent', accent);
   document.documentElement.style.setProperty('--accent-text', LatchCrypto.getContrastText(accent));
@@ -5142,7 +5300,7 @@ html.dark .dur-num-wrap:focus-within {
       .container { position: relative; z-index: 10; max-width: 1024px; margin: 0 auto; padding: 28px 32px 0; }
       .panel { border: 1px solid var(--border); background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 16px; padding: 20px; margin-bottom: 24px; }
       .panel-divide { border: 1px solid var(--border); background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 16px; margin-bottom: 24px; overflow: visible; }
-      html.dark .panel, html.dark .panel-divide, html.dark .how-card { background: rgba(34, 36, 41, 0.86); }
+      html.dark .panel, html.dark .panel-divide, html.dark .how-card { background: var(--surface-86); }
       .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; border-top: 1px solid var(--border); font-size: 14px; font-weight: 500; }
       .setting-row:first-child { border-top: none; }
       .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -5175,7 +5333,7 @@ html.dark .dur-num-wrap:focus-within {
       }
       input[type="text"]:focus, input[type="password"]:focus, select:focus { border-color: var(--accent); }
       .hdr-pill { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.72); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; font-family: inherit; transition: background 0.15s, border-color 0.15s, transform 0.12s; white-space: nowrap; }
-      html.dark .hdr-pill { background: rgba(34, 36, 41, 0.72); }
+      html.dark .hdr-pill { background: var(--surface-72); }
       .hdr-pill:hover { background: var(--surface-2); }
       .hdr-pill:active { transform: scale(0.98); }
       .hdr-pill.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
@@ -5261,7 +5419,7 @@ html.dark .dur-num-wrap:focus-within {
       .exc-chip-del { background: none; border: none; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: 13px; line-height: 1; display: inline-flex; align-items: center; }
       .exc-chip-del:hover { color: #ef4444; }
       .first-run-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 16px; padding: 14px 20px; margin-bottom: 20px; background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
-      html.dark .first-run-banner { background: rgba(34, 36, 41, 0.86); }
+      html.dark .first-run-banner { background: var(--surface-86); }
       .first-run-banner.staged { border-color: rgba(16, 185, 129, 0.28); color: #059669; }
       html.dark .first-run-banner.staged { color: #34d399; }
       .first-run-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 999px; border: none; background: var(--accent); color: var(--accent-text); font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; transition: filter 0.15s, transform 0.12s; white-space: nowrap; }
@@ -5272,7 +5430,7 @@ html.dark .dur-num-wrap:focus-within {
       @media (min-width: 780px) { .bottom-bar { flex-wrap: nowrap; } }
       .dock { position: relative; max-width: 100%; display: flex; align-items: center; gap: 2px; padding: 6px; border-radius: 999px; border: 1px solid var(--border); background: rgba(255,255,255,0.88); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); box-shadow: 0 18px 48px rgba(0,0,0,0.28); }
       .save-dock { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 999px; border: 1px solid var(--border); background: rgba(255,255,255,0.88); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); box-shadow: 0 18px 48px rgba(0,0,0,0.28); }
-      html.dark .dock, html.dark .save-dock { background: rgba(34, 36, 41, 0.88); }
+      html.dark .dock, html.dark .save-dock { background: var(--surface-88); }
       .save-btn-group { display: inline-flex; align-items: center; border-radius: 999px; }
       .save-btn-group.dirty { background: var(--accent); color: var(--accent-text); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22); }
       .save-dock-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 20px; border-radius: 999px; border: 1px solid transparent; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; cursor: default; opacity: 0.6; font-family: inherit; white-space: nowrap; transition: filter 0.15s, transform 0.12s, opacity 0.2s, background 0.2s, border-color 0.2s, color 0.2s; }
@@ -5288,7 +5446,7 @@ html.dark .dur-num-wrap:focus-within {
       .save-drop-btn svg { transition: transform 0.15s ease; }
       .save-drop-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
       .save-menu { position: absolute; right: 0; bottom: calc(100% + 12px); z-index: 55; width: 320px; max-width: calc(100vw - 24px); border-radius: 16px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42); overflow: hidden; opacity: 0; transform: translateY(6px) scale(0.97); pointer-events: none; transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1); }
-      html.dark .save-menu { background: rgba(34, 36, 41, 0.96); }
+      html.dark .save-menu { background: var(--surface-96); }
       .save-menu.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
       .save-menu-hdr { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text); }
       .save-menu-list { max-height: 256px; overflow-y: auto; }
@@ -5348,7 +5506,7 @@ html.dark .dur-num-wrap:focus-within {
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
       .onboarding-card { width: 100%; max-width: 520px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); border-radius: 20px; padding: 28px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22); display: flex; flex-direction: column; gap: 20px; animation: onboarding-enter 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
-      html.dark .onboarding-card { background: rgba(34, 36, 41, 0.9); }
+      html.dark .onboarding-card { background: var(--surface-90); }
       @keyframes splash-spin {
         from { transform: rotate(0deg); }
         to { transform: rotate(360deg); }
@@ -5363,7 +5521,7 @@ html.dark .dur-num-wrap:focus-within {
       body.welcome-loading.welcome-exiting .install-splash { opacity: 0; transform: scale(0.985); pointer-events: none; }
       body.welcome-loading .onboarding-wrap, body.welcome-loading .container, body.welcome-loading .bottom-bar { display: none !important; }
       .splash-card { width: 100%; max-width: 340px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border-radius: 22px; padding: 34px 28px 30px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.2); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; animation: section-enter 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; }
-      html.dark .splash-card { background: rgba(34, 36, 41, 0.9); }
+      html.dark .splash-card { background: var(--surface-90); }
       .splash-emblem { position: relative; width: 74px; height: 74px; display: flex; align-items: center; justify-content: center; }
       .splash-ring { position: absolute; inset: 0; width: 74px; height: 74px; animation: splash-spin 1.15s linear infinite; }
       .splash-title { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
@@ -5395,7 +5553,7 @@ html.dark .dur-num-wrap:focus-within {
       .filter-trigger[aria-expanded="true"] .filter-chev { transform: rotate(180deg); }
       .filter-count-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
       .filter-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 55; width: 100%; border-radius: 16px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); padding: 6px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.34); display: flex; flex-direction: column; gap: 2px; opacity: 0; transform: translateY(-6px) scale(0.97); pointer-events: none; transition: opacity 0.16s ease, transform 0.16s cubic-bezier(0.16, 1, 0.3, 1); }
-      html.dark .filter-menu { background: rgba(34, 36, 41, 0.96); }
+      html.dark .filter-menu { background: var(--surface-96); }
       .filter-menu.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
       .filter-opt { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 12px; border: none; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; font-family: inherit; text-align: left; transition: background 0.12s, color 0.12s; }
       .filter-opt:hover { background: var(--surface-2); color: var(--text); }
@@ -5905,7 +6063,35 @@ html.dark .dur-num-wrap:focus-within {
                   <span>Dark</span>
                 </button>
               </div>
-              <div class="tip-box tip-right">Switch the studio and lock screen between light and matte charcoal dark.</div>
+              <div class="tip-box tip-right">Switch the studio and lock screen between light and matte dark themes.</div>
+            </div>
+          </div>
+
+          <div class="setting-row" style="flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span>Background Color</span>
+              <span class="edited-tag" data-edited-key="darkBgColor" style="display:none;">Edited</span>
+            </div>
+            <div class="row" style="gap:10px;">
+              <span id="darkBgLabel" style="font-size:11px;color:var(--muted);text-transform:uppercase;margin-right:4px;">#18191C</span>
+              <div id="darkBgSwatches" class="row" style="gap:10px;"></div>
+              <div style="position:relative;display:inline-flex;align-items:center;" id="darkBgPickerWrap">
+                <button type="button" id="darkBgPickerTrigger" class="pipette-btn" aria-label="Open custom background color picker">
+                  ${PIPETTE_SVG}
+                </button>
+                <div id="darkBgPopover" class="color-popover">
+                  <div id="darkBgSvPad" class="sv-pad">
+                    <div style="position:absolute;inset:0;background:linear-gradient(to right, #FFFFFF, transparent);"></div>
+                    <div style="position:absolute;inset:0;background:linear-gradient(to top, #000000, transparent);"></div>
+                    <div id="darkBgSvKnob" class="sv-knob"></div>
+                  </div>
+                  <input type="range" id="darkBgHueSlider" class="hue-range" min="0" max="359" value="225" aria-label="Background hue" />
+                  <div class="row" style="gap:8px;flex-wrap:nowrap;">
+                    <span id="darkBgPopoverSwatch" style="width:28px;height:28px;border-radius:8px;flex-shrink:0;border:1px solid var(--border);"></span>
+                    <input type="text" id="darkBgHexCodeInput" maxlength="7" aria-label="Background hex color code" style="flex:1;min-width:0;padding:6px 10px;border-radius:8px;font-size:12px;text-transform:uppercase;" />
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -6631,6 +6817,7 @@ html.dark .dur-num-wrap:focus-within {
   const bootApp = savedConfig.appearance || {};
   const bootAccent = (bootApp.accentColor || '#E07A4B').toUpperCase();
   document.documentElement.classList.toggle('dark', bootApp.theme === 'dark');
+  LatchCrypto.applyDarkThemeVars(bootApp);
   document.documentElement.style.setProperty('--accent', bootAccent);
   document.documentElement.style.setProperty('--accent-text', LatchCrypto.getContrastText(bootAccent));
   const bootWashed = LatchCrypto.getWashedLogoColors(bootAccent);
@@ -6823,6 +7010,7 @@ html.dark .dur-num-wrap:focus-within {
       masterPassword: (sa.masterHash || null) !== (da.masterHash || null) || (sa.masterSalt || null) !== (da.masterSalt || null),
       securityQuestions: JSON.stringify(sa.securityQuestions || []) !== JSON.stringify(da.securityQuestions || []),
       theme: sp.theme !== dp.theme,
+      darkBgColor: normHexVal(LatchCrypto.resolveDarkBgPalette(sp.darkBgColor).bg) !== normHexVal(LatchCrypto.resolveDarkBgPalette(dp.darkBgColor).bg),
       accentColor: normHexVal(sp.accentColor) !== normHexVal(dp.accentColor),
       useAccentOnly: Boolean(sp.useAccentOnly) !== Boolean(dp.useAccentOnly),
       glowIntensity: (sp.glowIntensity || 'vivid') !== (dp.glowIntensity || 'vivid'),
@@ -6895,13 +7083,17 @@ html.dark .dur-num-wrap:focus-within {
     if (ed.masterPassword) items.push({ section: 'Security', label: (savedConfig.auth && savedConfig.auth.masterHash) ? 'Master Password updated' : 'Master Password created' });
     if (ed.securityQuestions) items.push({ section: 'Security', label: (savedConfig.auth && savedConfig.auth.securityQuestions && savedConfig.auth.securityQuestions.length) ? 'Recovery Questions updated' : 'Recovery Questions set' });
     if (ed.theme) items.push({ section: 'Theme', label: 'Theme', detail: dp.theme === 'dark' ? 'Dark' : 'Light' });
+    if (ed.darkBgColor) items.push({ section: 'Theme', label: 'Background Color', detail: LatchCrypto.resolveDarkBgPalette(dp.darkBgColor).bg });
     if (ed.accentColor) items.push({ section: 'Theme', label: 'Accent Color', detail: normHexVal(dp.accentColor) });
     if (ed.useAccentOnly) items.push({ section: 'Theme', label: 'Use accent color only', detail: dp.useAccentOnly ? 'On' : 'Off' });
     if (ed.glowIntensity) items.push({ section: 'Theme', label: 'Gradient Glow', detail: dp.glowIntensity === 'soft' ? 'Soft' : 'Vivid' });
     if (ed.animateGlow) items.push({ section: 'Theme', label: 'Animate background glow', detail: dp.animateGlow !== false ? 'On' : 'Off' });
     if (ed.bgPattern) items.push({ section: 'Theme', label: 'Background Pattern', detail: dp.bgPattern || 'none' });
     if (ed.bgPatternOpacity) items.push({ section: 'Theme', label: 'Pattern Opacity', detail: Math.round(dp.bgPatternOpacity ?? 75) + '%' });
-    if (ed.lockLayout) items.push({ section: 'Theme', label: 'Lock Screen Layout', detail: dp.lockLayout || 'glass-card' });
+    if (ed.lockLayout) {
+      const layoutOpt = LAYOUT_OPTIONS.find((o) => o.id === (dp.lockLayout || 'glass-card'));
+      items.push({ section: 'Theme', label: 'Lock Screen Layout', detail: (layoutOpt && layoutOpt.label) || dp.lockLayout || 'glass-card' });
+    }
     if (ed.showLockClock) items.push({ section: 'Theme', label: 'Large clock on lock screen', detail: dp.showLockClock ? 'On' : 'Off' });
     if (ed.lockScale) items.push({ section: 'Theme', label: 'Lock Screen Scale', detail: Math.round((dp.lockScale ?? 1) * 100) + '%' });
 
@@ -7027,14 +7219,14 @@ html.dark .dur-num-wrap:focus-within {
   ];
   const SAMPLE_SITES = ['youtube.com', 'mail.google.com', 'chase.com', 'spotify.com', 'discord.com', 'figma.com', 'twitch.tv'];
   const LAYOUT_OPTIONS = [
-    { id: 'glass-card', label: 'Frosted Halo', tip: 'Centered frosted-glass card over the gradient.' },
-    { id: 'editorial-split', label: 'Split Horizon', tip: 'Asymmetric gradient horizon paired with a matte unlock pane.' },
-    { id: 'minimal-spotlight', label: 'Spotlight', tip: 'Frameless floating inputs directly over the gradient.' },
-    { id: 'compact-bar', label: 'Command Bar', tip: 'Horizontal unlock bar anchored along the lower canvas.' },
-    { id: 'side-sheet', label: 'Side Sheet', tip: 'Full-height frosted panel docked cleanly on the right edge.' },
-    { id: 'corner-dock', label: 'Corner Dock', tip: 'Upper-left domain paired with a bottom-right unlock card.' },
-    { id: 'top-ribbon', label: 'Top Strip', tip: 'Slim frosted unlock bar across the top over the patterned backdrop.' },
-    { id: 'inset-banner', label: 'Gradient Card', tip: 'Matte card featuring an inset gradient banner at the top.' },
+    { id: 'glass-card', label: 'Frosted Card', tip: 'Centered frosted-glass card over the gradient.' },
+    { id: 'editorial-split', label: 'Split Card', tip: 'Two-column card pairing a gradient domain panel with unlock controls.' },
+    { id: 'minimal-spotlight', label: 'Minimal', tip: 'Frameless floating domain, input, and button over the gradient.' },
+    { id: 'compact-bar', label: 'Bottom Bar', tip: 'Centered domain above a horizontal unlock bar along the bottom.' },
+    { id: 'side-sheet', label: 'Side Panel', tip: 'Full-height frosted panel docked cleanly on the right edge.' },
+    { id: 'corner-dock', label: 'Corner Card', tip: 'Upper-left domain paired with a bottom-right unlock card.' },
+    { id: 'top-ribbon', label: 'Top Bar', tip: 'Slim frosted unlock bar anchored across the top.' },
+    { id: 'inset-banner', label: 'Banner Card', tip: 'Card featuring a top gradient banner with domain and unlock controls below.' },
   ];
 
   const escapeHtml = (s) =>
@@ -7078,6 +7270,7 @@ html.dark .dur-num-wrap:focus-within {
   }
 
   let pickerHsv = hexToHsv((config.appearance && config.appearance.accentColor) || '#E07A4B');
+  let darkBgHsv = hexToHsv(LatchCrypto.resolveDarkBgPalette(config.appearance && config.appearance.darkBgColor).bg);
   let previewTimer = null;
   const scheduleLivePreview = (delayMs = 80) => {
     if (previewTimer) clearTimeout(previewTimer);
@@ -7112,6 +7305,7 @@ html.dark .dur-num-wrap:focus-within {
         target: 'https://' + previewSite,
         preview: '1',
         pTheme: a.theme || 'dark',
+        pDarkBg: LatchCrypto.resolveDarkBgPalette(a.darkBgColor).bg,
         pAccent: a.accentColor || '#E07A4B',
         pGlow: a.glowIntensity || 'vivid',
         pAnim: a.animateGlow !== false ? '1' : '0',
@@ -7146,10 +7340,30 @@ html.dark .dur-num-wrap:focus-within {
     if (hexIn && document.activeElement !== hexIn) hexIn.value = accent;
   };
 
+  const syncDarkBgPickerUi = (syncHsv) => {
+    const bgHex = LatchCrypto.resolveDarkBgPalette(config.appearance && config.appearance.darkBgColor).bg.toUpperCase();
+    if (syncHsv) darkBgHsv = hexToHsv(bgHex);
+    const pad = document.getElementById('darkBgSvPad');
+    const knob = document.getElementById('darkBgSvKnob');
+    const hue = document.getElementById('darkBgHueSlider');
+    const popSwatch = document.getElementById('darkBgPopoverSwatch');
+    const hexIn = document.getElementById('darkBgHexCodeInput');
+    if (pad) pad.style.backgroundColor = hsvToHex(darkBgHsv.h, 100, 100);
+    if (knob) {
+      knob.style.left = darkBgHsv.s + '%';
+      knob.style.top = (100 - darkBgHsv.v) + '%';
+      knob.style.backgroundColor = bgHex;
+    }
+    if (hue) hue.value = String(darkBgHsv.h);
+    if (popSwatch) popSwatch.style.backgroundColor = bgHex;
+    if (hexIn && document.activeElement !== hexIn) hexIn.value = bgHex;
+  };
+
   const applyAppearancePreview = () => {
     const app = config.appearance || {};
     const isDark = app.theme === 'dark';
     document.documentElement.classList.toggle('dark', isDark);
+    LatchCrypto.applyDarkThemeVars(app);
     const accent = (app.accentColor || '#E07A4B').toUpperCase();
     document.documentElement.style.setProperty('--accent', accent);
     document.documentElement.style.setProperty('--accent-text', LatchCrypto.getContrastText(accent));
@@ -7199,16 +7413,27 @@ html.dark .dur-num-wrap:focus-within {
     const accent = ((config.appearance && config.appearance.accentColor) || '#E07A4B').toUpperCase();
     document.getElementById('accentHexLabel').textContent = accent;
 
+    const isDark = config.appearance && config.appearance.theme === 'dark';
+    const activeDarkPal = LatchCrypto.resolveDarkBgPalette(config.appearance && config.appearance.darkBgColor);
+    const darkBgLabel = document.getElementById('darkBgLabel');
+    if (darkBgLabel) {
+      darkBgLabel.textContent = activeDarkPal.bg;
+    }
+
     document.querySelectorAll('.theme-opt').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.theme === config.appearance.theme);
     });
     document.querySelectorAll('.glow-opt').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.glow === (config.appearance.glowIntensity || 'vivid'));
     });
-    document.querySelectorAll('.swatch').forEach((btn) => {
+    document.querySelectorAll('.swatch:not(.bg-swatch)').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.hex.toLowerCase() === accent.toLowerCase());
     });
+    document.querySelectorAll('.bg-swatch').forEach((btn) => {
+      btn.classList.toggle('active', isDark && btn.dataset.hex.toUpperCase() === activeDarkPal.bg.toUpperCase());
+    });
     syncColorPickerUi(syncPicker);
+    syncDarkBgPickerUi(syncPicker);
     updateSaveBar();
   };
 
@@ -7352,7 +7577,7 @@ html.dark .dur-num-wrap:focus-within {
 
   function closeAllColorPopovers() {
     document.querySelectorAll('.color-popover.open').forEach((p) => p.classList.remove('open'));
-    document.querySelectorAll('.site-color-pill.open, .inline-color-btn.open, #colorPickerTrigger.open').forEach((b) => b.classList.remove('open'));
+    document.querySelectorAll('.site-color-pill.open, .inline-color-btn.open, #colorPickerTrigger.open, #darkBgPickerTrigger.open').forEach((b) => b.classList.remove('open'));
   }
 
   window.addEventListener('scroll', () => {
@@ -9483,6 +9708,7 @@ html.dark .dur-num-wrap:focus-within {
         },
         appearance: {
           theme: nextApp.theme === 'light' ? 'light' : 'dark',
+          darkBgColor: LatchCrypto.resolveDarkBgPalette(nextApp.darkBgColor).bg,
           glowIntensity: nextApp.glowIntensity === 'soft' ? 'soft' : 'vivid',
           animateGlow: nextApp.animateGlow !== false,
           accentColor: typeof nextApp.accentColor === 'string' && nextApp.accentColor.startsWith('#') ? nextApp.accentColor : '#E07A4B',
@@ -9609,7 +9835,99 @@ html.dark .dur-num-wrap:focus-within {
     });
   }
 
-  // Theme Section: Accent Swatches + Custom Color Studio
+  // Theme Section: Dark Background Swatches + Accent Swatches + Custom Color Studio
+  const darkBgSwatchesWrap = document.getElementById('darkBgSwatches');
+  if (darkBgSwatchesWrap) {
+    LatchCrypto.DARK_BG_PRESETS.forEach((p) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch bg-swatch';
+      b.dataset.hex = p.bg;
+      b.style.backgroundColor = p.bg;
+      b.style.border = '1px solid rgba(255, 255, 255, 0.22)';
+      b.setAttribute('title', p.bg);
+      b.setAttribute('aria-label', 'Select ' + p.bg + ' background');
+      b.onclick = () => {
+        config.appearance.theme = 'dark';
+        config.appearance.darkBgColor = p.bg;
+        applyThemeAndAccent(true);
+        applyAppearancePreview();
+        renderLayouts();
+        refreshLivePreview();
+      };
+      darkBgSwatchesWrap.appendChild(b);
+    });
+  }
+
+  const darkBgPickerTrigger = document.getElementById('darkBgPickerTrigger');
+  const darkBgPopover = document.getElementById('darkBgPopover');
+  const darkBgSvPad = document.getElementById('darkBgSvPad');
+  const darkBgHueSlider = document.getElementById('darkBgHueSlider');
+  const darkBgHexCodeInput = document.getElementById('darkBgHexCodeInput');
+
+  if (darkBgPopover && darkBgPickerTrigger) {
+    darkBgPopover.classList.add('portal-pop');
+    darkBgPopover.dataset.alignRight = '1';
+    darkBgPopover._triggerEl = darkBgPickerTrigger;
+    document.body.appendChild(darkBgPopover);
+  }
+
+  if (darkBgPickerTrigger && darkBgPopover) {
+    darkBgPickerTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasOpen = darkBgPopover.classList.contains('open');
+      closeAllColorPopovers();
+      if (!wasOpen) {
+        syncDarkBgPickerUi(true);
+        positionPopoverEl(darkBgPopover, darkBgPickerTrigger, true);
+        darkBgPopover.classList.add('open');
+        darkBgPickerTrigger.classList.add('open');
+      }
+    });
+
+    const updateDarkBgFromHsv = (nextHex, liveOnly = false) => {
+      config.appearance.theme = 'dark';
+      config.appearance.darkBgColor = nextHex;
+      applyThemeAndAccent(false);
+      applyAppearancePreview();
+      renderLayouts();
+      if (liveOnly) {
+        scheduleLivePreview(90);
+      } else {
+        refreshLivePreview();
+      }
+    };
+
+    const updateDarkBgFromSvPad = (clientX, clientY) => {
+      const rect = darkBgSvPad.getBoundingClientRect();
+      const s = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+      const v = Math.max(0, Math.min(100, (1 - (clientY - rect.top) / rect.height) * 100));
+      darkBgHsv = { h: darkBgHsv.h, s: Math.round(s), v: Math.round(v) };
+      updateDarkBgFromHsv(hsvToHex(darkBgHsv.h, darkBgHsv.s, darkBgHsv.v), true);
+    };
+
+    darkBgSvPad.addEventListener('pointerdown', (e) => {
+      darkBgSvPad.setPointerCapture(e.pointerId);
+      updateDarkBgFromSvPad(e.clientX, e.clientY);
+    });
+    darkBgSvPad.addEventListener('pointermove', (e) => {
+      if (e.buttons !== 1) return;
+      updateDarkBgFromSvPad(e.clientX, e.clientY);
+    });
+    darkBgHueSlider.addEventListener('input', () => {
+      darkBgHsv = { ...darkBgHsv, h: Number(darkBgHueSlider.value) };
+      updateDarkBgFromHsv(hsvToHex(darkBgHsv.h, darkBgHsv.s, darkBgHsv.v), true);
+    });
+    darkBgHexCodeInput.addEventListener('input', () => {
+      const upper = darkBgHexCodeInput.value.toUpperCase();
+      darkBgHexCodeInput.value = upper;
+      if (/^#[0-9A-F]{6}$/.test(upper)) {
+        darkBgHsv = hexToHsv(upper);
+        updateDarkBgFromHsv(upper, false);
+      }
+    });
+  }
+
   const swatchesWrap = document.getElementById('accentSwatches');
   ACCENT_PRESETS.forEach((p) => {
     const b = document.createElement('button');
@@ -9930,7 +10248,7 @@ html.dark .dur-num-wrap:focus-within {
   // Global dismiss for popovers (Color Pickers, Pattern Dropdown, and Save Changes menu)
   document.addEventListener('mousedown', (e) => {
     document.querySelectorAll('.color-popover.open').forEach((pop) => {
-      const trig = pop._triggerEl || (pop.parentElement && pop.parentElement.querySelector('.site-color-pill, .inline-color-btn, #colorPickerTrigger'));
+      const trig = pop._triggerEl || (pop.parentElement && pop.parentElement.querySelector('.site-color-pill, .inline-color-btn, #colorPickerTrigger, #darkBgPickerTrigger'));
       if (!pop.contains(e.target) && (!trig || !trig.contains(e.target))) {
         pop.classList.remove('open');
         if (trig) trig.classList.remove('open');
@@ -9958,56 +10276,61 @@ html.dark .dur-num-wrap:focus-within {
   });
 
   function buildWireframeHtml(id, accent) {
-    const bar = '<div style="height:5px;border-radius:999px;background:' + accent + ';opacity:0.88;"></div>';
-    const line = '<div style="height:4px;border-radius:999px;background:var(--muted);opacity:0.35;"></div>';
-    const title = '<div style="height:4px;width:55%;border-radius:999px;background:var(--text);opacity:0.45;"></div>';
+    const btn = (w = '100%') => '<div style="height:6px;width:' + w + ';border-radius:999px;background:' + accent + ';opacity:0.9;flex-shrink:0;"></div>';
+    const inp = (extra = '') => '<div style="height:6px;border-radius:999px;background:rgba(147,151,161,0.26);border:1px solid var(--border);' + extra + '"></div>';
+    const dom = (w, light = false) => '<div style="height:5px;width:' + w + ';border-radius:999px;background:' + (light ? 'rgba(255,255,255,0.88)' : 'var(--text)') + ';opacity:' + (light ? '1' : '0.58') + ';flex-shrink:0;"></div>';
+
     if (id === 'glass-card') {
-      return '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:6px;">' +
-        '<div style="width:48%;height:78%;border-radius:6px;border:1px solid var(--border);background:var(--surface);padding:5px;display:flex;flex-direction:column;justify-content:space-between;">' +
-        title + '<div style="display:flex;flex-direction:column;gap:3px;">' + line + bar + '</div></div></div>';
+      return '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:8px;">' +
+        '<div style="width:46%;border-radius:6px;border:1px solid var(--border);background:var(--surface);padding:8px;display:flex;flex-direction:column;align-items:center;gap:8px;box-shadow:0 1px 3px rgba(0,0,0,0.12);">' +
+        dom('58%') +
+        '<div style="width:100%;display:flex;flex-direction:column;gap:5px;">' + inp('width:100%;') + btn() + '</div>' +
+        '</div></div>';
     }
     if (id === 'editorial-split') {
-      return '<div style="width:100%;height:100%;display:grid;grid-template-columns:1fr 1fr;">' +
-        '<div style="background:linear-gradient(135deg,' + accent + '3a,' + accent + '14);display:flex;align-items:center;padding:0 8px;">' +
-        '<div style="height:5px;width:72%;border-radius:999px;background:var(--text);opacity:0.55;"></div></div>' +
-        '<div style="background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;justify-content:center;gap:4px;padding:0 8px;">' +
-        title + '<div style="height:1px;background:var(--muted);opacity:0.4;"></div>' + bar + '</div></div>';
+      return '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:8px;">' +
+        '<div style="width:74%;height:62%;border-radius:6px;border:1px solid var(--border);background:var(--surface);padding:4px;display:flex;align-items:stretch;gap:6px;box-shadow:0 1px 3px rgba(0,0,0,0.12);">' +
+        '<div style="width:44%;border-radius:4px;background:linear-gradient(145deg,' + accent + 'cc,' + accent + '77);padding:6px;display:flex;align-items:flex-end;">' +
+        dom('72%', true) + '</div>' +
+        '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:5px;padding:0 4px;">' +
+        inp('width:100%;') + btn() + '</div></div></div>';
     }
     if (id === 'minimal-spotlight') {
-      return '<div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0 12px;">' +
-        '<div style="height:5px;width:38%;border-radius:999px;background:var(--text);opacity:0.55;"></div>' +
-        '<div style="height:5px;width:52%;border-radius:999px;background:var(--surface);border:1px solid var(--border);"></div>' +
-        '<div style="height:5px;width:52%;border-radius:999px;background:' + accent + ';opacity:0.88;"></div></div>';
+      return '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:8px;">' +
+        '<div style="width:46%;display:flex;flex-direction:column;align-items:center;gap:6px;">' +
+        dom('58%') +
+        '<div style="height:6px;width:100%;border-radius:999px;background:var(--surface);border:1px solid var(--border);margin-top:2px;"></div>' +
+        btn() + '</div></div>';
     }
     if (id === 'compact-bar') {
-      return '<div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px;">' +
-        '<div style="height:6px;width:36%;border-radius:999px;background:var(--text);opacity:0.55;margin:auto 0;"></div>' +
-        '<div style="width:76%;height:10px;border-radius:999px;border:1px solid var(--border);background:var(--surface);padding:0 3px;display:flex;align-items:center;justify-content:space-between;">' +
-        '<div style="height:3px;width:55%;border-radius:999px;background:var(--muted);opacity:0.35;margin-left:3px;"></div>' +
-        '<div style="height:5px;width:14px;border-radius:999px;background:' + accent + ';"></div></div></div>';
+      return '<div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:10px 12px;">' +
+        '<div style="margin:auto 0;">' + dom('46px') + '</div>' +
+        '<div style="width:78%;border-radius:999px;border:1px solid var(--border);background:var(--surface);padding:4px;display:flex;align-items:center;gap:5px;">' +
+        inp('flex:1;min-width:0;') + btn('28%') + '</div></div>';
     }
     if (id === 'side-sheet') {
       return '<div style="width:100%;height:100%;display:flex;align-items:stretch;">' +
-        '<div style="flex:1;display:flex;align-items:flex-end;padding:8px;"><div style="height:5px;width:58%;border-radius:999px;background:var(--text);opacity:0.55;"></div></div>' +
-        '<div style="width:38%;background:var(--surface);border-left:1px solid var(--border);padding:6px;display:flex;flex-direction:column;justify-content:center;gap:4px;">' +
-        title + line + bar + '</div></div>';
+        '<div style="flex:1;display:flex;align-items:center;padding:0 12px;">' + dom('64%') + '</div>' +
+        '<div style="width:42%;background:var(--surface);border-left:1px solid var(--border);padding:8px;display:flex;flex-direction:column;justify-content:center;gap:5px;">' +
+        inp('width:100%;') + btn() + '</div></div>';
     }
     if (id === 'corner-dock') {
-      return '<div style="width:100%;height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:6px;">' +
-        '<div style="height:5px;width:34%;border-radius:999px;background:var(--text);opacity:0.55;"></div>' +
-        '<div style="align-self:flex-end;width:44%;height:54%;border-radius:5px;border:1px solid var(--border);background:var(--surface);padding:4px;display:flex;flex-direction:column;justify-content:flex-end;gap:3px;">' +
-        line + bar + '</div></div>';
+      return '<div style="width:100%;height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:10px;">' +
+        dom('32%') +
+        '<div style="align-self:flex-end;width:46%;border-radius:6px;border:1px solid var(--border);background:var(--surface);padding:7px;display:flex;flex-direction:column;gap:5px;box-shadow:0 1px 3px rgba(0,0,0,0.12);">' +
+        inp('width:100%;') + btn() + '</div></div>';
     }
     if (id === 'top-ribbon') {
-      return '<div style="width:100%;height:100%;padding:6px;">' +
-        '<div style="width:100%;height:11px;border-radius:999px;border:1px solid var(--border);background:var(--surface);padding:0 5px;display:flex;align-items:center;justify-content:space-between;">' +
-        '<div style="height:3px;width:28%;border-radius:999px;background:var(--text);opacity:0.55;"></div>' +
-        '<div style="display:flex;gap:3px;align-items:center;"><div style="height:4px;width:18px;border-radius:999px;background:var(--muted);opacity:0.35;"></div><div style="height:5px;width:12px;border-radius:999px;background:' + accent + ';"></div></div></div></div>';
+      return '<div style="width:100%;height:100%;padding:10px;display:flex;align-items:flex-start;justify-content:center;">' +
+        '<div style="width:92%;border-radius:999px;border:1px solid var(--border);background:var(--surface);padding:4px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+        dom('28%') +
+        '<div style="display:flex;gap:4px;align-items:center;width:46%;">' + inp('flex:1;min-width:0;') + btn('38%') + '</div></div></div>';
     }
-    return '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:6px;">' +
-      '<div style="width:48%;height:80%;border-radius:6px;border:1px solid var(--border);background:var(--surface);overflow:hidden;padding:3px;display:flex;flex-direction:column;justify-content:space-between;">' +
-      '<div style="height:44%;border-radius:3px;background:linear-gradient(135deg,' + accent + 'cc,' + accent + '66);"></div>' +
-      '<div style="display:flex;flex-direction:column;gap:3px;padding:0 2px 2px;">' + line + bar + '</div></div></div>';
+    return '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:8px;">' +
+      '<div style="width:46%;border-radius:6px;border:1px solid var(--border);background:var(--surface);overflow:hidden;padding:4px;display:flex;flex-direction:column;gap:6px;box-shadow:0 1px 3px rgba(0,0,0,0.12);">' +
+      '<div style="height:22px;border-radius:4px;background:linear-gradient(135deg,' + accent + 'cc,' + accent + '77);display:flex;align-items:center;justify-content:center;padding:0 6px;">' +
+      dom('58%', true) + '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:5px;padding:0 4px 4px;">' + inp('width:100%;') + btn() + '</div></div></div>';
   }
 
   const layoutGrid = document.getElementById('layoutGrid');
