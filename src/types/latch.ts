@@ -54,9 +54,14 @@ export interface AuthConfig {
 
 export type RuleStealthMode = 'default' | 'hide' | 'show';
 
+export type RuleTabSwitchMode = 'default' | 'on' | 'off';
+
+export type RuleMutePauseMode = 'default' | 'on' | 'off';
+
 export interface AppearanceConfig {
   theme: ThemeMode;
   darkBgColor?: string;
+  lightBgColor?: string;
   glowIntensity: 'soft' | 'vivid';
   animateGlow: boolean;
   accentColor: string;
@@ -81,6 +86,8 @@ export interface SiteRule {
   useThemeColor?: boolean;
   stealthCloak: boolean;
   stealthMode?: RuleStealthMode;
+  lockOnTabSwitchMode?: RuleTabSwitchMode;
+  muteAndPauseMode?: RuleMutePauseMode;
   exceptions: string[];
   createdAt: number;
 }
@@ -88,6 +95,7 @@ export interface SiteRule {
 export interface SecuritySettings {
   globalIdleMinutes: number;
   lockNewTabsForRules?: boolean;
+  lockOnTabSwitch?: boolean;
   lockProfileOnStartup: boolean;
   lockOnStartup: boolean;
   lockOnScreenLock: boolean;
@@ -97,9 +105,11 @@ export interface SecuritySettings {
   settingsLockColor?: string | null;
   settingsLockIdleMinutes?: number;
   settingsLockStealthMode?: RuleStealthMode;
+  settingsLockOnTabSwitchMode?: RuleTabSwitchMode;
   extensionsGuardColor?: string | null;
   extensionsGuardIdleMinutes?: number;
   extensionsGuardStealthMode?: RuleStealthMode;
+  extensionsGuardOnTabSwitchMode?: RuleTabSwitchMode;
   muteAndPauseOnLock: boolean;
   stealthCloakGlobal: boolean;
   stealthHideDomain: boolean;

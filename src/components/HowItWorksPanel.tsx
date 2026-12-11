@@ -395,6 +395,16 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
                   'Dropdown ((Global), Off, or Hidden) that masks a site’s Chrome tab title as "Locked Tab" and domain as "Protected Tab".',
               },
               {
+                term: 'Auto-lock on tab switch dropdown',
+                detail:
+                  'Dropdown ((Global), On, or Off) inside Configure and Add Rule options that chooses whether a site or guard immediately re-locks when you switch away to another tab.',
+              },
+              {
+                term: 'Pause & silence audio dropdown',
+                detail:
+                  'Dropdown ((Global), On, or Off) inside Configure and Add Rule options that chooses whether a locked site halts active scripts and mutes tab audio.',
+              },
+              {
                 term: 'Site Color',
                 detail:
                   'Automatically extracts brand colors from the site’s logo or favicon when added, or lets you pick any custom hue in Configure.',
@@ -420,6 +430,11 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
                   'Off by default. When enabled, opening any website from your rules in a new tab locks that new tab automatically, even if the website is already unlocked in another tab.',
               },
               {
+                term: 'Auto-lock tab when switching away (Global Default)',
+                detail:
+                  'Off by default. Immediately locks an unlocked protected tab or guard page when you switch away to another tab, unless overridden inside Configure.',
+              },
+              {
                 term: 'Lock Chrome profile on startup',
                 detail:
                   'Off by default. When enabled, launching this Chrome profile suspends and minimizes all main browser windows behind a dedicated standalone password window until unlocked.',
@@ -435,14 +450,14 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
                   'Requires your password before opening Latch Settings and automatically re-locks settings using its configured or global inactivity timeout.',
               },
               {
-                term: "Password-protect Chrome's Extensions page",
+                term: "Password-protect browser's Extensions page",
                 detail:
-                  'Off by default. When enabled, redirects chrome://extensions to your lock screen to deter casual disabling.',
+                  "Off by default. When enabled, redirects your browser's Extensions page to your lock screen to deter casual disabling.",
               },
               {
-                term: 'Pause tab activity & silence audio when locked',
+                term: 'Pause tab activity & silence audio when locked (Global Default)',
                 detail:
-                  'Off by default. When enabled, halts page loading, cancels media playback, and mutes tab audio the moment a tab locks.',
+                  'Off by default. Halts page loading, cancels media playback, and mutes tab audio the moment a tab locks unless overridden per rule.',
               },
               {
                 term: 'Hide tab titles & domain names (Global Default)',
@@ -467,7 +482,12 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
               {
                 term: 'Theme (Light / Dark)',
                 detail:
-                  'Switches Latch Settings, the toolbar popup, and all lock screens between light paper and matte charcoal dark.',
+                  'Switches Latch Settings, the toolbar popup, and all lock screens between light and dark themes.',
+              },
+              {
+                term: 'Background Color (Light & Dark Surfaces)',
+                detail:
+                  'Choose from 6 Light or 6 Dark surface presets or pick any custom color. Selecting a light color automatically switches to Light mode with light presets; selecting a dark color switches to Dark mode.',
               },
               {
                 term: 'Accent Color & Use accent color only',

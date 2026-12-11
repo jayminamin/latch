@@ -6,7 +6,14 @@ import {
   LockScreenLayout,
   ThemeMode,
 } from '../types/latch';
-import { DARK_BG_PRESETS, deriveSiteColors, resolveDarkBgPalette } from '../utils/crypto';
+import {
+  DARK_BG_PRESETS,
+  LIGHT_BG_PRESETS,
+  deriveSiteColors,
+  isLightHexColor,
+  resolveDarkBgPalette,
+  resolveLightBgPalette,
+} from '../utils/crypto';
 import { isAppearanceFieldEdited } from '../utils/pendingChanges';
 import { LiquidGlassGate } from './LiquidGlassGate';
 import { HoverTip } from './HoverTip';
@@ -473,37 +480,46 @@ export const AppearancePanel: React.FC<AppearancePanelProps> = ({
           </HoverTip>
         </div>
 
-        {/* 1b. Background Color (6 Dark Presets + Custom Picker) */}
+        {/* 1b. Background Color (Theme-aware Presets + Auto-Switching Custom Picker) */}
         <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-medium">Background Color</span>
-            {isAppearanceFieldEdited(savedAppearance, appearance, 'darkBgColor') && <EditedTag />}
+            {(isAppearanceFieldEdited(savedAppearance, appearance, 'darkBgColor') ||
+              isAppearanceFieldEdited(savedAppearance, appearance, 'lightBgColor')) && <EditedTag />}
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             {(() => {
-              const activePalette = resolveDarkBgPalette(appearance.darkBgColor);
               const isDarkActive = appearance.theme === 'dark';
+              const activePalette = isDarkActive
+                ? resolveDarkBgPalette(appearance.darkBgColor)
+                : resolveLightBgPalette(appearance.lightBgColor);
+              const presets = isDarkActive ? DARK_BG_PRESETS : LIGHT_BG_PRESETS;
               return (
                 <>
-                  <span className="text-[11px] uppercase text-[var(--latch-muted)] mr-1">
+                  <span className="text-[11px] uppercase tabular-nums text-[var(--latch-muted)] mr-1">
                     {activePalette.bg}
                   </span>
-                  {DARK_BG_PRESETS.map((preset) => {
-                    const active =
-                      isDarkActive && activePalette.bg.toUpperCase() === preset.bg.toUpperCase();
+                  {presets.map((preset) => {
+                    const active = activePalette.bg.toUpperCase() === preset.bg.toUpperCase();
                     return (
-                      <HoverTip key={preset.id} tip={preset.bg} align="right">
+                      <HoverTip key={preset.id} tip={`${preset.name} · ${preset.bg}`} align="right">
                         <button
                           type="button"
-                          aria-label={`Select ${preset.bg} background`}
+                          aria-label={`Select ${preset.name} (${preset.bg}) background`}
                           onClick={() =>
-                            onUpdateAppearance({ theme: 'dark', darkBgColor: preset.bg })
+                            isDarkActive
+                              ? onUpdateAppearance({ theme: 'dark', darkBgColor: preset.bg })
+                              : onUpdateAppearance({ theme: 'light', lightBgColor: preset.bg })
                           }
                           className={`w-7 h-7 rounded-full border transition-transform cursor-pointer ${
                             active
-                              ? 'scale-110 border-white/40 ring-2 ring-offset-2 ring-[var(--latch-text)] ring-offset-[var(--latch-surface)]'
-                              : 'border-white/20 hover:scale-105'
+                              ? isDarkActive
+                                ? 'scale-110 border-white/40 ring-2 ring-offset-2 ring-[var(--latch-text)] ring-offset-[var(--latch-surface)]'
+                                : 'scale-110 border-[#18191C]/40 ring-2 ring-offset-2 ring-[var(--latch-text)] ring-offset-[var(--latch-surface)]'
+                              : isDarkActive
+                                ? 'border-white/20 hover:scale-105'
+                                : 'border-[#18191C]/20 hover:scale-105'
                           }`}
                           style={{ backgroundColor: preset.bg }}
                         />
@@ -513,7 +529,11 @@ export const AppearancePanel: React.FC<AppearancePanelProps> = ({
 
                   <ThematicColorPicker
                     color={activePalette.bg}
-                    onChange={(hex) => onUpdateAppearance({ theme: 'dark', darkBgColor: hex })}
+                    onChange={(hex) =>
+                      isLightHexColor(hex)
+                        ? onUpdateAppearance({ theme: 'light', lightBgColor: hex })
+                        : onUpdateAppearance({ theme: 'dark', darkBgColor: hex })
+                    }
                     ariaLabel="Open custom background color picker"
                   />
                 </>

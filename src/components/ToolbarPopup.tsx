@@ -29,7 +29,7 @@ interface ToolbarPopupProps {
   activeTab: SimTab;
   state: LatchState;
   isActiveTabLocked: boolean;
-  lockMode?: 'site' | 'tab' | 'extensions' | 'session';
+  lockMode?: 'site' | 'tab' | 'extensions' | 'session' | 'settings';
   matchedRule?: SiteRule | null;
   grantKey?: string;
   expiresInMs?: number | null;
@@ -253,10 +253,12 @@ export const ToolbarPopup: React.FC<ToolbarPopupProps> = ({
     ? lockMode === 'tab'
       ? 'Tab lock · Manual lock'
       : lockMode === 'extensions'
-        ? 'Access guard · Chrome extensions'
-        : matchedRule
-          ? 'Site rule · Password required'
-          : 'Session lock · Password required'
+        ? 'Access guard · Browser extensions'
+        : lockMode === 'settings'
+          ? 'Access guard · Extension settings'
+          : matchedRule
+            ? 'Site rule · Password required'
+            : 'Session lock · Password required'
     : isExtensionsTab
       ? 'Access guard · Unlocked'
       : matchedRule

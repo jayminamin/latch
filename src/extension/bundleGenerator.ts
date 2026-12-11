@@ -1,4 +1,8 @@
 import { LatchState } from '../types/latch';
+import {
+  buildAutoContrastSvgFaviconUri,
+  LATCH_OUTLINE_LOCK_PATH,
+} from '../components/LatchLogo';
 import { getContrastText } from '../utils/crypto';
 import { createExtensionIconPng, createZipBlob, ZipFileEntry } from '../utils/zipBuilder';
 
@@ -8,7 +12,7 @@ export interface GeneratedExtensionFile {
   content: string;
 }
 
-const EXTENSION_SVG_LOGO = `<span class="latch-logo-badge" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M19,8.424V7A7,7,0,0,0,5,7V8.424A5,5,0,0,0,2,13v6a5.006,5.006,0,0,0,5,5H17a5.006,5.006,0,0,0,5-5V13A5,5,0,0,0,19,8.424ZM7,7A5,5,0,0,1,17,7V8H7ZM20,19a3,3,0,0,1-3,3H7a3,3,0,0,1-3-3V13a3,3,0,0,1,3-3H17a3,3,0,0,1,3,3Z"/><path d="M12,14a1,1,0,0,0-1,1v2a1,1,0,0,0,2,0V15A1,1,0,0,0,12,14Z"/></svg></span>`;
+const EXTENSION_SVG_LOGO = `<span class="latch-logo-badge" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="${LATCH_OUTLINE_LOCK_PATH}"/></svg></span>`;
 
 export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFile[] {
   const exportedConfig = {
@@ -98,8 +102,8 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
   extractDomain(rawUrl) {
     const trimmed = (rawUrl || '').trim();
     if (!trimmed) return '';
-    if (trimmed.startsWith('chrome://')) {
-      return trimmed.replace('chrome://', '').split('/')[0] || 'chrome';
+    if (/^(chrome|edge|brave|opera|vivaldi|arc|devtools):\\/\\//i.test(trimmed)) {
+      return trimmed.replace(/^[a-z-]+:\\/\\//i, '').split('/')[0] || 'chrome';
     }
     try {
       const withProto = /^https?:\\/\\//i.test(trimmed) ? trimmed : 'https://' + trimmed;
@@ -247,6 +251,32 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
     return Boolean(rule.stealthCloak || globalStealth);
   },
 
+  resolveRuleTabSwitch(ruleOrMode, settings) {
+    const globalTabSwitch = Boolean(settings && settings.lockOnTabSwitch);
+    if (!ruleOrMode) return globalTabSwitch;
+    if (typeof ruleOrMode === 'string') {
+      if (ruleOrMode === 'on') return true;
+      if (ruleOrMode === 'off') return false;
+      return globalTabSwitch;
+    }
+    if (ruleOrMode.lockOnTabSwitchMode === 'on') return true;
+    if (ruleOrMode.lockOnTabSwitchMode === 'off') return false;
+    return globalTabSwitch;
+  },
+
+  resolveRuleMutePause(ruleOrMode, settings) {
+    const globalMutePause = Boolean(settings && settings.muteAndPauseOnLock);
+    if (!ruleOrMode) return globalMutePause;
+    if (typeof ruleOrMode === 'string') {
+      if (ruleOrMode === 'on') return true;
+      if (ruleOrMode === 'off') return false;
+      return globalMutePause;
+    }
+    if (ruleOrMode.muteAndPauseMode === 'on') return true;
+    if (ruleOrMode.muteAndPauseMode === 'off') return false;
+    return globalMutePause;
+  },
+
   getEffectiveRuleGrantKey(ruleId, tabId, lockNewTabsForRules) {
     if (lockNewTabsForRules && tabId != null && tabId !== '') {
       return ruleId + '::tab:' + tabId;
@@ -303,6 +333,46 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
     { id: 'plum', name: 'Plum Slate', bg: '#18141F', surface: '#231E2D', surface2: '#2E283B' },
   ],
 
+  LIGHT_BG_PRESETS: [
+    { id: 'paper', name: 'Warm Paper', bg: '#F3F1EC', surface: '#FFFFFF', surface2: '#ECE9E2' },
+    { id: 'snow', name: 'Crisp Snow', bg: '#F8F9FB', surface: '#FFFFFF', surface2: '#EEF0F4' },
+    { id: 'mist', name: 'Cool Mist', bg: '#EDF2F7', surface: '#F9FBFD', surface2: '#E3EAF2' },
+    { id: 'sage', name: 'Sage Paper', bg: '#EFF4EF', surface: '#FAFDF9', surface2: '#E3EBE3' },
+    { id: 'linen', name: 'Sand Linen', bg: '#F6EFE6', surface: '#FFFBF5', surface2: '#EBE1D4' },
+    { id: 'lavender', name: 'Lavender Fog', bg: '#F2EFF7', surface: '#FCF9FF', surface2: '#E6E1F0' },
+  ],
+
+  isLightHexColor(hex) {
+    const raw = String(hex || '').trim().toUpperCase();
+    const normalized = raw.startsWith('#') ? raw : /^[0-9A-F]{6}$/.test(raw) ? '#' + raw : '';
+    if (!/^#[0-9A-F]{6}$/.test(normalized)) return false;
+    const clean = normalized.slice(1);
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum > 0.52;
+  },
+
+  resolveLightBgPalette(hex) {
+    const raw = String(hex || '').trim().toUpperCase();
+    const normalized = raw.startsWith('#') ? raw : /^[0-9A-F]{6}$/.test(raw) ? '#' + raw : '';
+    if (!/^#[0-9A-F]{6}$/.test(normalized) || !this.isLightHexColor(normalized)) {
+      return this.LIGHT_BG_PRESETS[0];
+    }
+    const preset = this.LIGHT_BG_PRESETS.find((p) => p.bg.toUpperCase() === normalized);
+    if (preset) return preset;
+
+    const clean = normalized.slice(1);
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    const surface = (lum > 0.94 ? '#FFFFFF' : this.mixHex(normalized, '#FFFFFF', 0.58)).toUpperCase();
+    const surface2 = this.mixHex(normalized, '#000000', 0.055).toUpperCase();
+    return { id: 'custom', name: normalized, bg: normalized, surface, surface2 };
+  },
+
   resolveDarkBgPalette(hex) {
     const raw = String(hex || '').trim().toUpperCase();
     const normalized = raw.startsWith('#') ? raw : /^[0-9A-F]{6}$/.test(raw) ? '#' + raw : '';
@@ -334,29 +404,23 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
   applyDarkThemeVars(appearance) {
     if (typeof document === 'undefined') return;
     const root = document.documentElement.style;
-    const varNames = [
-      '--bg', '--surface', '--surface-2',
-      '--surface-68', '--surface-72', '--surface-76', '--surface-78',
-      '--surface-82', '--surface-86', '--surface-88', '--surface-90', '--surface-94', '--surface-96',
-    ];
-    if (appearance && appearance.theme === 'dark') {
-      const pal = this.resolveDarkBgPalette(appearance.darkBgColor);
-      root.setProperty('--bg', pal.bg);
-      root.setProperty('--surface', pal.surface);
-      root.setProperty('--surface-2', pal.surface2);
-      root.setProperty('--surface-68', this.hexToRgba(pal.surface, 0.68));
-      root.setProperty('--surface-72', this.hexToRgba(pal.surface, 0.72));
-      root.setProperty('--surface-76', this.hexToRgba(pal.surface, 0.76));
-      root.setProperty('--surface-78', this.hexToRgba(pal.surface, 0.78));
-      root.setProperty('--surface-82', this.hexToRgba(pal.surface, 0.82));
-      root.setProperty('--surface-86', this.hexToRgba(pal.surface, 0.86));
-      root.setProperty('--surface-88', this.hexToRgba(pal.surface, 0.88));
-      root.setProperty('--surface-90', this.hexToRgba(pal.surface, 0.90));
-      root.setProperty('--surface-94', this.hexToRgba(pal.surface, 0.94));
-      root.setProperty('--surface-96', this.hexToRgba(pal.surface, 0.96));
-    } else {
-      varNames.forEach((v) => root.removeProperty(v));
-    }
+    const pal = appearance && appearance.theme === 'dark'
+      ? this.resolveDarkBgPalette(appearance.darkBgColor)
+      : this.resolveLightBgPalette(appearance && appearance.lightBgColor);
+    root.setProperty('--bg', pal.bg);
+    root.setProperty('--surface', pal.surface);
+    root.setProperty('--surface-2', pal.surface2);
+    root.setProperty('--surface-68', this.hexToRgba(pal.surface, 0.68));
+    root.setProperty('--surface-72', this.hexToRgba(pal.surface, 0.72));
+    root.setProperty('--surface-76', this.hexToRgba(pal.surface, 0.76));
+    root.setProperty('--surface-78', this.hexToRgba(pal.surface, 0.78));
+    root.setProperty('--surface-82', this.hexToRgba(pal.surface, 0.82));
+    root.setProperty('--surface-86', this.hexToRgba(pal.surface, 0.86));
+    root.setProperty('--surface-88', this.hexToRgba(pal.surface, 0.88));
+    root.setProperty('--surface-90', this.hexToRgba(pal.surface, 0.90));
+    root.setProperty('--surface-92', this.hexToRgba(pal.surface, 0.92));
+    root.setProperty('--surface-94', this.hexToRgba(pal.surface, 0.94));
+    root.setProperty('--surface-96', this.hexToRgba(pal.surface, 0.96));
   },
 
   deriveSecondaryColor(hex) {
@@ -556,6 +620,7 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
         {
           theme: 'dark',
           darkBgColor: '#18191C',
+          lightBgColor: '#F3F1EC',
           accentColor: '#E07A4B',
           glowIntensity: 'vivid',
           animateGlow: true,
@@ -569,6 +634,7 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
         cfg.appearance || {}
       );
       cfg.appearance.darkBgColor = this.resolveDarkBgPalette(cfg.appearance.darkBgColor).bg;
+      cfg.appearance.lightBgColor = this.resolveLightBgPalette(cfg.appearance.lightBgColor).bg;
       cfg.appearance.animateGlow = cfg.appearance.animateGlow !== false;
       cfg.appearance.showLockClock = cfg.appearance.showLockClock !== undefined ? Boolean(cfg.appearance.showLockClock) : true;
       cfg.rules = Array.isArray(cfg.rules)
@@ -579,11 +645,21 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
                 : r.stealthCloak
                   ? 'hide'
                   : 'default';
+            const lockOnTabSwitchMode =
+              r.lockOnTabSwitchMode === 'on' || r.lockOnTabSwitchMode === 'off' || r.lockOnTabSwitchMode === 'default'
+                ? r.lockOnTabSwitchMode
+                : 'default';
+            const muteAndPauseMode =
+              r.muteAndPauseMode === 'on' || r.muteAndPauseMode === 'off' || r.muteAndPauseMode === 'default'
+                ? r.muteAndPauseMode
+                : 'default';
             return Object.assign({}, r, {
               useThemeColor: Boolean(r.useThemeColor),
               exceptions: Array.isArray(r.exceptions) ? r.exceptions : [],
               stealthMode,
               stealthCloak: stealthMode === 'hide',
+              lockOnTabSwitchMode,
+              muteAndPauseMode,
             });
           })
         : [];
@@ -591,6 +667,7 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
         {
           globalIdleMinutes: 0,
           lockNewTabsForRules: false,
+          lockOnTabSwitch: false,
           lockProfileOnStartup: false,
           profileLockColor: null,
           lockOnStartup: true,
@@ -599,10 +676,12 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
           settingsLockColor: null,
           settingsLockIdleMinutes: 0,
           settingsLockStealthMode: 'default',
+          settingsLockOnTabSwitchMode: 'default',
           guardExtensionsPage: false,
           extensionsGuardColor: null,
           extensionsGuardIdleMinutes: 0,
           extensionsGuardStealthMode: 'default',
+          extensionsGuardOnTabSwitchMode: 'default',
           muteAndPauseOnLock: false,
           stealthCloakGlobal: false,
           stealthHideDomain: false,
@@ -611,6 +690,7 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
         cfg.settings || {}
       );
       cfg.settings.lockNewTabsForRules = Boolean(cfg.settings.lockNewTabsForRules);
+      cfg.settings.lockOnTabSwitch = Boolean(cfg.settings.lockOnTabSwitch);
       cfg.settings.lockProfileOnStartup = Boolean(cfg.settings.lockProfileOnStartup);
       cfg.settings.lockOnStartup = true;
       cfg.settings.profileLockColor =
@@ -630,6 +710,12 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
         cfg.settings.settingsLockStealthMode === 'default'
           ? cfg.settings.settingsLockStealthMode
           : 'default';
+      cfg.settings.settingsLockOnTabSwitchMode =
+        cfg.settings.settingsLockOnTabSwitchMode === 'on' ||
+        cfg.settings.settingsLockOnTabSwitchMode === 'off' ||
+        cfg.settings.settingsLockOnTabSwitchMode === 'default'
+          ? cfg.settings.settingsLockOnTabSwitchMode
+          : 'default';
       cfg.settings.extensionsGuardColor =
         typeof cfg.settings.extensionsGuardColor === 'string' && cfg.settings.extensionsGuardColor.startsWith('#')
           ? cfg.settings.extensionsGuardColor
@@ -641,6 +727,12 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
         cfg.settings.extensionsGuardStealthMode === 'show' ||
         cfg.settings.extensionsGuardStealthMode === 'default'
           ? cfg.settings.extensionsGuardStealthMode
+          : 'default';
+      cfg.settings.extensionsGuardOnTabSwitchMode =
+        cfg.settings.extensionsGuardOnTabSwitchMode === 'on' ||
+        cfg.settings.extensionsGuardOnTabSwitchMode === 'off' ||
+        cfg.settings.extensionsGuardOnTabSwitchMode === 'default'
+          ? cfg.settings.extensionsGuardOnTabSwitchMode
           : 'default';
       const discreet = Boolean(cfg.settings.stealthCloakGlobal || cfg.settings.stealthHideDomain);
       cfg.settings.stealthCloakGlobal = discreet;
@@ -1015,6 +1107,8 @@ async function getSessionData() {
     'suspendedWindows',
     'mutedByProfileTabs',
     'profileCoverTabs',
+    'activeTabByWindow',
+    'browserPrefersDark',
   ]);
   return {
     unlockGrants: res.unlockGrants || {},
@@ -1028,6 +1122,8 @@ async function getSessionData() {
     suspendedWindows: res.suspendedWindows || {},
     mutedByProfileTabs: res.mutedByProfileTabs || {},
     profileCoverTabs: res.profileCoverTabs || {},
+    activeTabByWindow: res.activeTabByWindow || {},
+    browserPrefersDark: res.browserPrefersDark !== undefined ? Boolean(res.browserPrefersDark) : null,
   };
 }
 
@@ -1272,8 +1368,8 @@ async function unlockProfile() {
   } catch {}
 }
 
-async function suspendTabOnLock(tabId, config) {
-  if (!config.settings.muteAndPauseOnLock) return;
+async function suspendTabOnLock(tabId, config, matchedRule) {
+  if (!LatchCrypto.resolveRuleMutePause(matchedRule, config.settings)) return;
   try {
     await chrome.tabs.update(tabId, { muted: true });
     const session = await getSessionData();
@@ -1310,7 +1406,26 @@ function isGrantValid(grant, ruleInactivityMinutes, globalIdleMinutes) {
 
 const GUARDED_SYSTEM_PREFIXES = [
   'chrome://extensions',
+  'edge://extensions',
+  'brave://extensions',
+  'opera://extensions',
+  'vivaldi://extensions',
+  'arc://extensions',
 ];
+
+function isInternalBrowserUrl(url) {
+  return Boolean(
+    url &&
+    (url.startsWith('chrome://') ||
+      url.startsWith('edge://') ||
+      url.startsWith('brave://') ||
+      url.startsWith('opera://') ||
+      url.startsWith('vivaldi://') ||
+      url.startsWith('arc://') ||
+      url.startsWith('devtools://') ||
+      url.startsWith('about:'))
+  );
+}
 
 async function evaluateTabLock(tabId, url, refreshActivity = false) {
   if (!url || url.startsWith(LOCK_PAGE_PREFIX)) return;
@@ -1326,13 +1441,19 @@ async function evaluateTabLock(tabId, url, refreshActivity = false) {
       const settingsGrant = session.unlockGrants['settings-console'];
       const settingsIdle = (config.settings && config.settings.settingsLockIdleMinutes) || 0;
       if (!isGrantValid(settingsGrant, settingsIdle, config.settings.globalIdleMinutes)) {
+        if (settingsGrant) {
+          delete session.unlockGrants['settings-console'];
+          await setSessionData({ unlockGrants: session.unlockGrants });
+        }
         const target = encodeURIComponent(url);
         await chrome.tabs.update(tabId, {
           url: LOCK_PAGE_PREFIX + '?mode=settings&tabId=' + tabId + '&target=' + target,
         });
         return;
       }
-      if (refreshActivity && settingsGrant) {
+      const isFixedSettingsOverride =
+        typeof settingsGrant.overrideMinutes === 'number' && settingsGrant.overrideMinutes > 0;
+      if (refreshActivity && settingsGrant && !isFixedSettingsOverride) {
         settingsGrant.lastActivityAt = Date.now();
         session.unlockGrants['settings-console'] = settingsGrant;
         await setSessionData({ unlockGrants: session.unlockGrants });
@@ -1346,20 +1467,26 @@ async function evaluateTabLock(tabId, url, refreshActivity = false) {
     const guardGrant = session.unlockGrants['extensions-guard'];
     const guardIdle = (config.settings && config.settings.extensionsGuardIdleMinutes) || 0;
     if (!isGrantValid(guardGrant, guardIdle, config.settings.globalIdleMinutes)) {
+      if (guardGrant) {
+        delete session.unlockGrants['extensions-guard'];
+        await setSessionData({ unlockGrants: session.unlockGrants });
+      }
       const target = encodeURIComponent(url);
       await chrome.tabs.update(tabId, {
         url: LOCK_PAGE_PREFIX + '?mode=extensions&tabId=' + tabId + '&target=' + target,
       });
       return;
     }
-    if (refreshActivity && guardGrant) {
+    const isFixedExtOverride =
+      typeof guardGrant.overrideMinutes === 'number' && guardGrant.overrideMinutes > 0;
+    if (refreshActivity && guardGrant && !isFixedExtOverride) {
       guardGrant.lastActivityAt = Date.now();
       session.unlockGrants['extensions-guard'] = guardGrant;
       await setSessionData({ unlockGrants: session.unlockGrants });
     }
   }
 
-  if (url.startsWith('chrome://') || url.startsWith('about:')) return;
+  if (isInternalBrowserUrl(url)) return;
   if (!setupComplete) return;
 
   const matchedRule = (config.rules || []).find(
@@ -1367,7 +1494,7 @@ async function evaluateTabLock(tabId, url, refreshActivity = false) {
   );
 
   if (session.manualTabLocks[String(tabId)]) {
-    await suspendTabOnLock(tabId, config);
+    await suspendTabOnLock(tabId, config, matchedRule);
     const target = encodeURIComponent(url);
     const manualRuleParam = matchedRule ? '&ruleId=' + encodeURIComponent(matchedRule.id) : '';
     await chrome.tabs.update(tabId, {
@@ -1413,7 +1540,7 @@ async function evaluateTabLock(tabId, url, refreshActivity = false) {
     await setSessionData({ unlockGrants: session.unlockGrants });
   }
 
-  await suspendTabOnLock(tabId, config);
+  await suspendTabOnLock(tabId, config, matchedRule);
   const target = encodeURIComponent(url);
   const ruleParam = matchedRule ? '&ruleId=' + encodeURIComponent(matchedRule.id) : '';
   const lockMode = session.sessionLocked && !matchedRule ? 'session' : 'site';
@@ -1422,33 +1549,39 @@ async function evaluateTabLock(tabId, url, refreshActivity = false) {
   });
 }
 
-const ICON_LOCK_BODY = 'M19,8.424V7A7,7,0,0,0,5,7V8.424A5,5,0,0,0,2,13v6a5.006,5.006,0,0,0,5,5H17a5.006,5.006,0,0,0,5-5V13A5,5,0,0,0,19,8.424ZM7,7A5,5,0,0,1,17,7V8H7ZM20,19a3,3,0,0,1-3,3H7a3,3,0,0,1-3-3V13a3,3,0,0,1,3-3H17a3,3,0,0,1,3,3Z';
-const ICON_LOCK_HOLE = 'M12,14a1,1,0,0,0-1,1v2a1,1,0,0,0,2,0V15A1,1,0,0,0,12,14Z';
+const ICON_OUTLINE_LOCK_PATH = '${LATCH_OUTLINE_LOCK_PATH}';
 
-async function updateExtensionIcon(config) {
+async function updateExtensionIcon(config, explicitIsDark) {
   if (typeof OffscreenCanvas === 'undefined' || typeof Path2D === 'undefined') return;
   try {
-    const accent = (config && config.appearance && config.appearance.accentColor) || '#E07A4B';
-    const washed = LatchCrypto.getWashedLogoColors(accent);
+    let isDark = typeof explicitIsDark === 'boolean' ? explicitIsDark : null;
+    if (isDark === null) {
+      const session = await getSessionData();
+      if (typeof session.browserPrefersDark === 'boolean') {
+        isDark = session.browserPrefersDark;
+      } else {
+        isDark = Boolean(config && config.appearance && config.appearance.theme === 'dark');
+      }
+    }
+    const path = new Path2D(ICON_OUTLINE_LOCK_PATH);
     const makeImageData = (size) => {
       const canvas = new OffscreenCanvas(size, size);
       const ctx = canvas.getContext('2d');
-      const c = size / 2;
-      const radius = size * 0.495;
-      ctx.beginPath();
-      ctx.arc(c, c, radius, 0, Math.PI * 2);
-      ctx.closePath();
-      ctx.fillStyle = washed.bg;
-      ctx.fill();
-      const iconBox = size * 0.58;
+      ctx.clearRect(0, 0, size, size);
+      const iconBox = size * 0.9;
       const offset = (size - iconBox) / 2;
       const scale = iconBox / 24;
       ctx.save();
       ctx.translate(offset, offset);
       ctx.scale(scale, scale);
-      ctx.fillStyle = washed.fg;
-      ctx.fill(new Path2D(ICON_LOCK_BODY));
-      ctx.fill(new Path2D(ICON_LOCK_HOLE));
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = isDark ? 'rgba(16, 17, 20, 0.58)' : 'rgba(255, 255, 255, 0.65)';
+      ctx.lineWidth = 2.7;
+      ctx.stroke(path);
+      ctx.strokeStyle = isDark ? '#F2ECE4' : '#484C54';
+      ctx.lineWidth = 1.5;
+      ctx.stroke(path);
       ctx.restore();
       return ctx.getImageData(0, 0, size, size);
     };
@@ -1477,6 +1610,15 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   } catch {}
   if (details && details.reason === 'install' && !LatchCrypto.isSetupComplete(config)) {
     chrome.tabs.create({ url: OPTIONS_PAGE_URL + '?welcome=1' }).catch(() => {});
+  } else if (LatchCrypto.isSetupComplete(config)) {
+    try {
+      const openWebTabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
+      for (const t of openWebTabs) {
+        if (t.id && t.url) {
+          await evaluateTabLock(t.id, t.url, false);
+        }
+      }
+    } catch {}
   }
 });
 
@@ -1494,6 +1636,7 @@ chrome.runtime.onStartup.addListener(async () => {
     suspendedWindows: {},
     mutedByProfileTabs: {},
     profileCoverTabs: {},
+    activeTabByWindow: {},
   };
   await setSessionData(sessionReset);
   try {
@@ -1638,8 +1781,16 @@ chrome.tabs.onCreated.addListener(async (tab) => {
   }
 });
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  const candidateUrl = changeInfo.url || tab.url;
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  const candidateUrl = changeInfo.url || (tab && tab.url);
+  if (tab && tab.active && tab.windowId != null && candidateUrl && !candidateUrl.startsWith(LOCK_PAGE_PREFIX)) {
+    try {
+      const session = await getSessionData();
+      const map = Object.assign({}, session.activeTabByWindow || {});
+      map[String(tab.windowId)] = { tabId, url: candidateUrl };
+      await setSessionData({ activeTabByWindow: map });
+    } catch {}
+  }
   if (candidateUrl && (changeInfo.url || changeInfo.status === 'loading')) {
     evaluateTabLock(tabId, candidateUrl, true);
   }
@@ -1662,7 +1813,84 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
       }
       return;
     }
+
+    const widKey = String(windowId);
+    const prev = session.activeTabByWindow && session.activeTabByWindow[widKey];
     const tab = await chrome.tabs.get(tabId);
+    const nextUrl = (tab && (tab.url || tab.pendingUrl)) || '';
+    const nextMap = Object.assign({}, session.activeTabByWindow || {});
+    nextMap[widKey] = { tabId, url: nextUrl };
+    await setSessionData({ activeTabByWindow: nextMap });
+
+    if (prev && prev.tabId != null && prev.tabId !== tabId && prev.url && !prev.url.startsWith(LOCK_PAGE_PREFIX)) {
+      const prevTab = await chrome.tabs.get(prev.tabId).catch(() => null);
+      if (prevTab && prevTab.id != null) {
+        const config = await LatchCrypto.loadState();
+        if (LatchCrypto.isSetupComplete(config)) {
+          const prevUrl = prevTab.url || prev.url;
+          if (prevUrl.startsWith(OPTIONS_PAGE_URL)) {
+            if (
+              config.settings &&
+              config.settings.lockSettingsWithMaster &&
+              session.unlockGrants['settings-console'] &&
+              LatchCrypto.resolveRuleTabSwitch(config.settings.settingsLockOnTabSwitchMode, config.settings)
+            ) {
+              delete session.unlockGrants['settings-console'];
+              chrome.alarms.clear('latch-expire::settings-console').catch(() => {});
+              await setSessionData({ unlockGrants: session.unlockGrants });
+              await chrome.tabs.update(prevTab.id, {
+                url: LOCK_PAGE_PREFIX + '?mode=settings&tabId=' + prevTab.id + '&target=' + encodeURIComponent(prevUrl),
+              }).catch(() => {});
+            }
+          } else if (GUARDED_SYSTEM_PREFIXES.some((prefix) => prevUrl.startsWith(prefix))) {
+            if (
+              config.settings &&
+              config.settings.guardExtensionsPage &&
+              session.unlockGrants['extensions-guard'] &&
+              LatchCrypto.resolveRuleTabSwitch(config.settings.extensionsGuardOnTabSwitchMode, config.settings)
+            ) {
+              delete session.unlockGrants['extensions-guard'];
+              chrome.alarms.clear('latch-expire::extensions-guard').catch(() => {});
+              await setSessionData({ unlockGrants: session.unlockGrants });
+              await chrome.tabs.update(prevTab.id, {
+                url: LOCK_PAGE_PREFIX + '?mode=extensions&tabId=' + prevTab.id + '&target=' + encodeURIComponent(prevUrl),
+              }).catch(() => {});
+            }
+          } else if (!isInternalBrowserUrl(prevUrl) && !prevUrl.startsWith('chrome-extension://')) {
+            const prevRule = (config.rules || []).find((r) => r.enabled && LatchCrypto.doesRuleMatchUrl(prevUrl, r));
+            if (prevRule && LatchCrypto.resolveRuleTabSwitch(prevRule, config.settings)) {
+              const lockNewTabs = Boolean(config.settings && config.settings.lockNewTabsForRules);
+              const prevKey = LatchCrypto.getEffectiveRuleGrantKey(prevRule.id, prevTab.id, lockNewTabs);
+              const switchingWithinSameSharedRule = Boolean(
+                !lockNewTabs &&
+                nextUrl &&
+                !nextUrl.startsWith(LOCK_PAGE_PREFIX) &&
+                LatchCrypto.doesRuleMatchUrl(nextUrl, prevRule)
+              );
+              if (!switchingWithinSameSharedRule) {
+                if (session.unlockGrants[prevKey]) {
+                  delete session.unlockGrants[prevKey];
+                  chrome.alarms.clear('latch-expire::' + prevKey).catch(() => {});
+                  await setSessionData({ unlockGrants: session.unlockGrants });
+                }
+                await suspendTabOnLock(prevTab.id, config, prevRule);
+                await chrome.tabs.update(prevTab.id, {
+                  url:
+                    LOCK_PAGE_PREFIX +
+                    '?mode=site&tabId=' +
+                    prevTab.id +
+                    '&target=' +
+                    encodeURIComponent(prevUrl) +
+                    '&ruleId=' +
+                    encodeURIComponent(prevRule.id),
+                }).catch(() => {});
+              }
+            }
+          }
+        }
+      }
+    }
+
     if (tab && tab.url) await evaluateTabLock(tabId, tab.url, true);
   } catch {}
 });
@@ -1672,7 +1900,16 @@ chrome.tabs.onRemoved.addListener(async (closedTabId) => {
     const session = await getSessionData();
     let changed = false;
     let coverChanged = false;
+    let activeMapChanged = false;
     const tabKey = String(closedTabId);
+    if (session.activeTabByWindow) {
+      for (const [widKey, info] of Object.entries(session.activeTabByWindow)) {
+        if (info && info.tabId === closedTabId) {
+          delete session.activeTabByWindow[widKey];
+          activeMapChanged = true;
+        }
+      }
+    }
     if (session.manualTabLocks && session.manualTabLocks[tabKey]) {
       delete session.manualTabLocks[tabKey];
       changed = true;
@@ -1734,7 +1971,7 @@ chrome.tabs.onRemoved.addListener(async (closedTabId) => {
       if (session.unlockGrants['extensions-guard']) {
         const hasExtensionsOpen = activeRemaining.some((t) => {
           const tabUrl = t.url || t.pendingUrl || '';
-          return tabUrl.startsWith('chrome://extensions');
+          return GUARDED_SYSTEM_PREFIXES.some((prefix) => tabUrl.startsWith(prefix));
         });
         if (!hasExtensionsOpen) {
           delete session.unlockGrants['extensions-guard'];
@@ -1756,10 +1993,11 @@ chrome.tabs.onRemoved.addListener(async (closedTabId) => {
       }
     }
 
-    if (changed) {
+    if (changed || activeMapChanged) {
       await setSessionData({
         unlockGrants: session.unlockGrants,
         manualTabLocks: session.manualTabLocks,
+        activeTabByWindow: session.activeTabByWindow,
       });
     }
   } catch {}
@@ -1819,8 +2057,7 @@ async function lockAllProtectedTabs() {
     if (
       tab.url.startsWith(LOCK_PAGE_PREFIX) ||
       tab.url.startsWith('chrome-extension://') ||
-      tab.url.startsWith('chrome://') ||
-      tab.url.startsWith('about:')
+      isInternalBrowserUrl(tab.url)
     ) {
       continue;
     }
@@ -1889,6 +2126,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             accentColors: resolvedColors,
             stealthCloak: false,
             stealthMode: 'default',
+            lockOnTabSwitchMode: 'default',
+            muteAndPauseMode: 'default',
             createdAt: Date.now(),
           });
         }
@@ -1928,7 +2167,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     } else if (msg.type === 'TOUCH_SETTINGS_GRANT') {
       const session = await getSessionData();
       const existing = session.unlockGrants['settings-console'];
-      if (existing) {
+      const isFixedOverride = Boolean(
+        existing && typeof existing.overrideMinutes === 'number' && existing.overrideMinutes > 0
+      );
+      if (existing && !isFixedOverride) {
         existing.lastActivityAt = Date.now();
         session.unlockGrants['settings-console'] = existing;
         await setSessionData({ unlockGrants: session.unlockGrants });
@@ -1963,8 +2205,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (
         tabUrl.startsWith(LOCK_PAGE_PREFIX) ||
         tabUrl.startsWith('chrome-extension://') ||
-        tabUrl.startsWith('chrome://') ||
-        tabUrl.startsWith('about:')
+        isInternalBrowserUrl(tabUrl)
       ) {
         sendResponse({ ok: false });
         return;
@@ -2011,6 +2252,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       } else if (now - Number(session.lastHeartbeatAt || 0) >= 20000) {
         await setSessionData({ lastHeartbeatAt: now });
       }
+      sendResponse({ ok: true });
+    } else if (msg.type === 'SET_BROWSER_THEME') {
+      const nextIsDark = Boolean(msg.isDark);
+      await setSessionData({ browserPrefersDark: nextIsDark });
+      const config = await LatchCrypto.loadState();
+      await updateExtensionIcon(config, nextIsDark);
       sendResponse({ ok: true });
     }
   })();
@@ -2084,6 +2331,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   --bg: #f3f1ec;
   --surface: #ffffff;
   --surface-2: #ece9e2;
+  --surface-68: rgba(255, 255, 255, 0.68);
+  --surface-72: rgba(255, 255, 255, 0.72);
+  --surface-76: rgba(255, 255, 255, 0.76);
+  --surface-78: rgba(255, 255, 255, 0.78);
+  --surface-82: rgba(255, 255, 255, 0.82);
+  --surface-86: rgba(255, 255, 255, 0.86);
+  --surface-88: rgba(255, 255, 255, 0.88);
+  --surface-90: rgba(255, 255, 255, 0.90);
+  --surface-92: rgba(255, 255, 255, 0.92);
+  --surface-94: rgba(255, 255, 255, 0.94);
+  --surface-96: rgba(255, 255, 255, 0.96);
   --border: #e0ddd4;
   --text: #18191c;
   --muted: #6d7078;
@@ -2103,6 +2361,7 @@ html.dark {
   --surface-86: rgba(34, 36, 41, 0.86);
   --surface-88: rgba(34, 36, 41, 0.88);
   --surface-90: rgba(34, 36, 41, 0.90);
+  --surface-92: rgba(34, 36, 41, 0.92);
   --surface-94: rgba(34, 36, 41, 0.94);
   --surface-96: rgba(34, 36, 41, 0.96);
   --border: rgba(242, 236, 228, 0.09);
@@ -2124,12 +2383,14 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 999px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
-  background-color: color-mix(in srgb, var(--accent, #E07A4B) 35%, #FFFFFF);
-  color: #18191C;
+  background: transparent;
+  color: #484C54;
+}
+html.dark .latch-logo-badge {
+  color: #F2ECE4;
 }
 .latch-toggle {
   appearance: none;
@@ -2309,8 +2570,8 @@ html.dark .card-halo {
   max-width: calc(100vw - 32px);
   padding: 32px 28px;
   border-radius: 28px;
-  border: 1px solid #ffffff;
-  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: var(--surface-78);
   backdrop-filter: blur(26px);
   -webkit-backdrop-filter: blur(26px);
 }
@@ -2568,7 +2829,7 @@ html.dark .latch-dd-trigger.latch-dd-inline.open {
   z-index: 9999;
   border-radius: 16px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--surface-96);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
   padding: 6px;
@@ -2973,6 +3234,7 @@ html.dark .dur-num-wrap:focus-within {
   <head>
     <meta charset="UTF-8" />
     <title>Locked Tab — Latch</title>
+    <link id="latch-favicon" rel="icon" type="image/svg+xml" href="${buildAutoContrastSvgFaviconUri()}" />
     <link rel="stylesheet" href="styles.css" />
     <style>
       body { min-height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
@@ -3036,13 +3298,13 @@ html.dark .dur-num-wrap:focus-within {
       body.layout-minimal-spotlight .split-head { margin-bottom: 18px; }
       body.layout-minimal-spotlight h1 { font-size: 23px; margin-bottom: 0; }
       body.layout-minimal-spotlight .input-shell {
-        background: rgba(255, 255, 255, 0.72);
-        border: 1px solid #ffffff;
+        background: var(--surface-72);
+        border: 1px solid rgba(255, 255, 255, 0.8);
         backdrop-filter: blur(24px);
         -webkit-backdrop-filter: blur(24px);
       }
       body.layout-minimal-spotlight .input-shell:focus-within {
-        background: rgba(255, 255, 255, 0.9);
+        background: var(--surface-90);
       }
       html.dark body.layout-minimal-spotlight .input-shell {
         background: var(--surface-68);
@@ -3083,7 +3345,7 @@ html.dark .dur-num-wrap:focus-within {
       .side-hero-inner { display: flex; flex-direction: column; align-items: flex-start; gap: 24px; max-width: 100%; }
       body.layout-side-sheet { justify-content: space-between; align-items: stretch; }
       body.layout-side-sheet .side-sheet-hero { display: flex; }
-      body.layout-side-sheet .card-wrap { width: clamp(400px, 34vw, 480px); min-height: 100vh; flex-shrink: 0; border-left: 1px solid var(--border); background: rgba(255, 255, 255, 0.78); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); padding: 40px 34px; }
+      body.layout-side-sheet .card-wrap { width: clamp(400px, 34vw, 480px); min-height: 100vh; flex-shrink: 0; border-left: 1px solid var(--border); background: var(--surface-78); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); padding: 40px 34px; }
       html.dark body.layout-side-sheet .card-wrap { background: var(--surface-76); }
       body.layout-side-sheet .card-halo { background: none; box-shadow: none; padding: 0; width: 100%; }
       body.layout-side-sheet .panel-card { background: transparent; border: none; backdrop-filter: none; padding: 0; width: 100%; max-width: 320px; margin: 0 auto; }
@@ -3165,7 +3427,7 @@ html.dark .dur-num-wrap:focus-within {
 
       /* Recovery modal isolated from lock-screen layout overrides */
       #recoveryModal { display: none; position: fixed; inset: 0; z-index: 30; align-items: center; justify-content: center; padding: 20px; background: rgba(16, 17, 20, 0.56); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-      .rec-card { width: 400px; max-width: calc(100vw - 32px); padding: 28px; border-radius: 26px; border: 1px solid #ffffff; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); box-shadow: 0 24px 64px rgba(24, 25, 28, 0.14); text-align: left; }
+      .rec-card { width: 400px; max-width: calc(100vw - 32px); padding: 28px; border-radius: 26px; border: 1px solid rgba(255, 255, 255, 0.8); background: var(--surface-92); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); box-shadow: 0 24px 64px rgba(24, 25, 28, 0.14); text-align: left; }
       html.dark .rec-card { border-color: rgba(242, 236, 228, 0.12); background: var(--surface-94); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.54); }
       #recoveryModal .pill-field,
       #recoveryModal .rec-shell { width: 100%; border-radius: 999px; background: rgba(24, 25, 28, 0.05); border: 1px solid rgba(24, 25, 28, 0.08); color: var(--text); transition: background 0.15s ease, border-color 0.15s ease; }
@@ -3358,6 +3620,24 @@ html.dark .dur-num-wrap:focus-within {
 `;
 
   const lockJs = `(async () => {
+  const FAVICON_LIGHT = '${buildAutoContrastSvgFaviconUri(false)}';
+  const FAVICON_DARK = '${buildAutoContrastSvgFaviconUri(true)}';
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const syncBrowserTheme = (matches) => {
+      const fav = document.getElementById('latch-favicon');
+      if (fav) fav.setAttribute('href', matches ? FAVICON_DARK : FAVICON_LIGHT);
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'SET_BROWSER_THEME', isDark: Boolean(matches) }).catch(() => {});
+        }
+      } catch {}
+    };
+    syncBrowserTheme(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', (e) => syncBrowserTheme(e.matches));
+    }
+  }
   const EYE_OPEN = '${EYE_OPEN_SVG}';
   const EYE_OFF = '${EYE_OFF_SVG}';
   const LOCK_OUTLINE_SVG = '${LOCK_OUTLINE_14}';
@@ -3389,6 +3669,7 @@ html.dark .dur-num-wrap:focus-within {
     config.appearance = Object.assign({}, config.appearance || {});
     if (params.get('pTheme')) config.appearance.theme = params.get('pTheme');
     if (params.get('pDarkBg')) config.appearance.darkBgColor = params.get('pDarkBg');
+    if (params.get('pLightBg')) config.appearance.lightBgColor = params.get('pLightBg');
     if (params.get('pAccent')) config.appearance.accentColor = params.get('pAccent');
     if (params.get('pGlow')) config.appearance.glowIntensity = params.get('pGlow');
     if (params.get('pAnim') !== null) config.appearance.animateGlow = params.get('pAnim') === '1';
@@ -3447,7 +3728,8 @@ html.dark .dur-num-wrap:focus-within {
   const unlockDurationInputEl = document.getElementById('unlockDurationInput');
   const unlockDurationUpEl = document.getElementById('unlockDurationUp');
   const unlockDurationDownEl = document.getElementById('unlockDurationDown');
-  const showDurationChoices = mode === 'site' || mode === 'session' || mode === 'extensions';
+  const showDurationChoices =
+    mode === 'site' || mode === 'session' || mode === 'extensions' || mode === 'settings';
 
   const readClampedLockMins = () => {
     const n = parseInt(unlockDurationInputEl ? unlockDurationInputEl.value : '15', 10);
@@ -3630,8 +3912,24 @@ html.dark .dur-num-wrap:focus-within {
       ? (config.rules || []).find((r) => r.enabled && LatchCrypto.doesRuleMatchUrl(target, r))
       : null) ||
     null;
-  const domain = mode === 'extensions' ? 'chrome://extensions' : mode === 'profile' ? 'Chrome Profile' : LatchCrypto.extractDomain(target);
-  const displayUrl = mode === 'profile' ? 'Chrome Profile' : (LatchCrypto.formatDisplayUrl(target) || domain);
+  const extDisplayDomain =
+    target && /^[a-z-]+:\\/\\/extensions/i.test(target)
+      ? target.split('?')[0].replace(/\\/+$/, '')
+      : 'chrome://extensions';
+  const domain =
+    mode === 'extensions'
+      ? extDisplayDomain
+      : mode === 'settings'
+        ? 'Extension Settings'
+        : mode === 'profile'
+          ? 'Chrome Profile'
+          : LatchCrypto.extractDomain(target);
+  const displayUrl =
+    mode === 'profile'
+      ? 'Chrome Profile'
+      : mode === 'settings'
+        ? 'Extension Settings'
+        : (LatchCrypto.formatDisplayUrl(target) || domain);
   const usesProfileCustomPin =
     mode === 'profile' &&
     config.auth &&
@@ -3663,7 +3961,7 @@ html.dark .dur-num-wrap:focus-within {
         : mode === 'extensions'
           ? config.settings && config.settings.extensionsGuardColor
           : null;
-  const isSiteSpecific = (mode === 'site' || mode === 'tab' || mode === 'session') && !domain.startsWith('chrome://');
+  const isSiteSpecific = (mode === 'site' || mode === 'tab' || mode === 'session') && !/^(chrome|edge|brave|opera|vivaldi|arc):/i.test(domain);
   const colors = !useAccentOnly && guardCustomHex
     ? [guardCustomHex, LatchCrypto.deriveSecondaryColor(guardCustomHex)]
     : !useAccentOnly && isSiteSpecific
@@ -4150,6 +4448,7 @@ html.dark .dur-num-wrap:focus-within {
   <head>
     <meta charset="UTF-8" />
     <title>Latch</title>
+    <link id="latch-favicon" rel="icon" type="image/svg+xml" href="${buildAutoContrastSvgFaviconUri()}" />
     <link rel="stylesheet" href="styles.css" />
     <style>
       html, body {
@@ -4693,6 +4992,24 @@ html.dark .dur-num-wrap:focus-within {
 `;
 
   const popupJs = `(async () => {
+  const FAVICON_LIGHT = '${buildAutoContrastSvgFaviconUri(false)}';
+  const FAVICON_DARK = '${buildAutoContrastSvgFaviconUri(true)}';
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const syncBrowserTheme = (matches) => {
+      const fav = document.getElementById('latch-favicon');
+      if (fav) fav.setAttribute('href', matches ? FAVICON_DARK : FAVICON_LIGHT);
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'SET_BROWSER_THEME', isDark: Boolean(matches) }).catch(() => {});
+        }
+      } catch {}
+    };
+    syncBrowserTheme(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', (e) => syncBrowserTheme(e.matches));
+    }
+  }
   const EYE_OPEN = '${EYE_OPEN_SVG}';
   const EYE_OFF = '${EYE_OFF_SVG}';
   const LOCK_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
@@ -4746,12 +5063,26 @@ html.dark .dur-num-wrap:focus-within {
     ((hideDomain && (lockMode === 'site' || lockMode === 'tab' || lockMode === 'session')) ||
       (extStealth && lockMode === 'extensions') ||
       (settingsStealth && lockMode === 'settings'));
+  const isExtensionsPageUrl = (u) =>
+    Boolean(u && /^(chrome|edge|brave|opera|vivaldi|arc):\\/\\/extensions/i.test(u));
   const domain = rawUrl
     ? (isLockPage
-        ? (isHiddenDomainLock ? 'Protected Tab' : (LatchCrypto.formatDisplayUrl(lockedTarget) || LatchCrypto.extractDomain(lockedTarget) || 'Locked Tab'))
+        ? (isHiddenDomainLock
+            ? 'Protected Tab'
+            : lockMode === 'settings'
+              ? 'Extension Settings'
+              : (LatchCrypto.formatDisplayUrl(lockedTarget) || LatchCrypto.extractDomain(lockedTarget) || 'Locked Tab'))
         : (LatchCrypto.formatDisplayUrl(rawUrl) || LatchCrypto.extractDomain(rawUrl)))
     : 'No active site';
-  const isSystemTab = !rawUrl || rawUrl.startsWith('chrome://') || isLockPage;
+  const isSystemTab =
+    !rawUrl ||
+    rawUrl.startsWith('chrome://') ||
+    rawUrl.startsWith('edge://') ||
+    rawUrl.startsWith('brave://') ||
+    rawUrl.startsWith('opera://') ||
+    rawUrl.startsWith('vivaldi://') ||
+    rawUrl.startsWith('arc://') ||
+    isLockPage;
 
   document.getElementById('activeDomain').textContent = domain;
   const shortcutStr = (config.settings && config.settings.panicShortcut) || 'Alt+Shift+L';
@@ -4816,10 +5147,12 @@ html.dark .dur-num-wrap:focus-within {
       activeMeta.textContent = lockMode === 'tab'
         ? 'Tab lock · Manual lock'
         : lockMode === 'extensions'
-          ? 'Access guard · Chrome extensions'
-          : matchedRule
-            ? 'Site rule · Password required'
-            : 'Session lock · Password required';
+          ? 'Access guard · Browser extensions'
+          : lockMode === 'settings'
+            ? 'Access guard · Extension settings'
+            : matchedRule
+              ? 'Site rule · Password required'
+              : 'Session lock · Password required';
     }
     const lockedIdleMin = lockMode === 'extensions'
       ? Number((config.settings && config.settings.extensionsGuardIdleMinutes) || 0)
@@ -4854,13 +5187,13 @@ html.dark .dur-num-wrap:focus-within {
         subline: 'Stays open once unlocked',
       });
     }
-  } else if (rawUrl && (!rawUrl.startsWith('chrome://') || rawUrl.startsWith('chrome://extensions'))) {
+  } else if (rawUrl && (!isSystemTab || isExtensionsPageUrl(rawUrl))) {
     let resolvedMeta = matchedRule ? 'Site rule · Active' : 'Active tab · Unprotected';
     try {
       const sessionData = await chrome.storage.session.get(['unlockGrants']);
       const grants = (sessionData && sessionData.unlockGrants) || {};
       const lockNewTabs = Boolean(config.settings && config.settings.lockNewTabsForRules);
-      const isExtUrl = rawUrl.startsWith('chrome://extensions');
+      const isExtUrl = isExtensionsPageUrl(rawUrl);
       const grantKey = isExtUrl
         ? 'extensions-guard'
         : matchedRule
@@ -4948,7 +5281,7 @@ html.dark .dur-num-wrap:focus-within {
     } catch {}
     if (activeMeta) activeMeta.textContent = resolvedMeta;
   } else if (activeMeta) {
-    activeMeta.textContent = rawUrl.startsWith('chrome://') ? 'Browser page' : 'No active web page';
+    activeMeta.textContent = (isSystemTab && !isLockPage && rawUrl) ? 'Browser page' : 'No active web page';
   }
 
   const colors = [accent, accent];
@@ -5146,7 +5479,8 @@ html.dark .dur-num-wrap:focus-within {
     });
   }
 
-  const allowDurChoice = lockMode === 'site' || lockMode === 'session' || lockMode === 'extensions';
+  const allowDurChoice =
+    lockMode === 'site' || lockMode === 'session' || lockMode === 'extensions' || lockMode === 'settings';
   const usesExtCustomOnLock = Boolean(
     lockMode === 'extensions' &&
     config.auth &&
@@ -5287,6 +5621,7 @@ html.dark .dur-num-wrap:focus-within {
   <head>
     <meta charset="UTF-8" />
     <title>Latch Settings</title>
+    <link id="latch-favicon" rel="icon" type="image/svg+xml" href="${buildAutoContrastSvgFaviconUri()}" />
     <link rel="stylesheet" href="styles.css" />
     <style>
       body { min-height: 100vh; padding-bottom: 112px; position: relative; }
@@ -5298,8 +5633,8 @@ html.dark .dur-num-wrap:focus-within {
       h2 { font-size: 15px; margin: 0; font-weight: 600; }
       h3 { font-size: 16px; margin: 0; font-weight: 600; }
       .container { position: relative; z-index: 10; max-width: 1024px; margin: 0 auto; padding: 28px 32px 0; }
-      .panel { border: 1px solid var(--border); background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 16px; padding: 20px; margin-bottom: 24px; }
-      .panel-divide { border: 1px solid var(--border); background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 16px; margin-bottom: 24px; overflow: visible; }
+      .panel { border: 1px solid var(--border); background: var(--surface-88); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 16px; padding: 20px; margin-bottom: 24px; }
+      .panel-divide { border: 1px solid var(--border); background: var(--surface-88); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 16px; margin-bottom: 24px; overflow: visible; }
       html.dark .panel, html.dark .panel-divide, html.dark .how-card { background: var(--surface-86); }
       .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; border-top: 1px solid var(--border); font-size: 14px; font-weight: 500; }
       .setting-row:first-child { border-top: none; }
@@ -5332,7 +5667,7 @@ html.dark .dur-num-wrap:focus-within {
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239397a1' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
       }
       input[type="text"]:focus, input[type="password"]:focus, select:focus { border-color: var(--accent); }
-      .hdr-pill { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.72); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; font-family: inherit; transition: background 0.15s, border-color 0.15s, transform 0.12s; white-space: nowrap; }
+      .hdr-pill { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-72); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; font-family: inherit; transition: background 0.15s, border-color 0.15s, transform 0.12s; white-space: nowrap; }
       html.dark .hdr-pill { background: var(--surface-72); }
       .hdr-pill:hover { background: var(--surface-2); }
       .hdr-pill:active { transform: scale(0.98); }
@@ -5365,8 +5700,8 @@ html.dark .dur-num-wrap:focus-within {
       .rec-pair select { padding-right: 38px !important; background-position: right 14px center; }
       .rec-pair input { border-top: 1px solid var(--border) !important; }
       .rec-pair select option { background: var(--surface); color: var(--text); }
-      .site-color-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; font-family: inherit; transition: border-color 0.15s, background 0.15s; }
-      .site-color-pill:hover { background: var(--surface-2); }
+      .site-color-pill { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; font-family: inherit; transition: border-color 0.15s, background 0.15s; }
+      .site-color-pill:hover { border-color: color-mix(in srgb, var(--muted) 45%, var(--border)); }
       .site-color-pill.open { border-color: var(--accent); }
       .domain-bar { flex: 1; min-width: 240px; height: 44px; border-radius: 12px; border: 1px solid transparent; background: var(--surface-2); display: flex; align-items: center; padding: 0 8px 0 14px; gap: 8px; transition: border-color 0.15s ease; }
       .domain-bar:focus-within { border-color: var(--accent); }
@@ -5387,6 +5722,17 @@ html.dark .dur-num-wrap:focus-within {
       .popover-reset-btn.active { border-color: var(--accent); }
       .add-opts-drawer { display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); animation: section-enter 0.2s cubic-bezier(0.16, 1, 0.3, 1) both; }
       .add-opts-drawer.open { display: block; }
+      .add-opts-grid { display: grid; grid-template-columns: 1fr; gap: 12px 32px; }
+      @media (min-width: 760px) {
+        .add-opts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      .add-opt-cell { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+      .add-opt-cell .latch-dd-trigger.latch-dd-default,
+      .add-opt-cell .idle-seg,
+      .add-opt-cell .pw-box { width: 212px; min-width: 212px; height: 34px; box-sizing: border-box; border-radius: 12px; flex-shrink: 0; }
+      .add-opt-cell .latch-dd-trigger.latch-dd-default { padding: 0 12px; }
+      .add-opt-cell .idle-seg { padding: 3px 4px; justify-content: space-between; }
+      .add-opt-cell .pw-box { border: 1px solid var(--border); }
       .rule-entry { border-top: 1px solid var(--border); transition: background-color 0.15s ease; }
       .rule-entry:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
       .rule-row { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; font-size: 13px; gap: 12px; }
@@ -5396,29 +5742,37 @@ html.dark .dur-num-wrap:focus-within {
       .rule-drawer { padding: 0 20px 16px 20px; display: flex; flex-direction: column; gap: 12px; animation: section-enter 0.18s cubic-bezier(0.16, 1, 0.3, 1) both; }
       .rule-drawer-inner { padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
       .cfg-stack { width: 100%; display: grid; grid-template-columns: 1fr; background: transparent; border: none; overflow: visible; }
-      .cfg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 12px; min-width: 0; }
+      .cfg-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--border); font-size: 12px; min-width: 0; }
       .cfg-row.cfg-row-col { flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; }
-      .cfg-row-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap; min-width: 0; width: 100%; }
-      .cfg-row select, .cfg-row .latch-dd-trigger.latch-dd-default { padding: 6px 10px; font-size: 12px; border-radius: 12px; min-width: 0; }
+      .cfg-row-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: nowrap; min-width: 0; width: 100%; }
+      .cfg-row select, .cfg-row .latch-dd-trigger.latch-dd-default { padding: 0 12px; font-size: 12px; border-radius: 12px; min-width: 0; }
+      .cfg-row .latch-dd-trigger.latch-dd-default,
+      .cfg-row .site-color-pill,
+      .cfg-row .idle-seg,
+      .cfg-row .idle-seg-disabled { width: 212px; min-width: 212px; height: 34px; box-sizing: border-box; border-radius: 12px; flex-shrink: 0; }
+      .cfg-row .site-color-pill { padding: 0 12px; justify-content: space-between; }
+      .cfg-row .idle-seg { padding: 3px 4px; justify-content: space-between; }
+      .cfg-row .idle-seg-disabled { padding: 0 12px; justify-content: center; }
+      .cfg-row .cfg-ctrl.cfg-ctrl-custom .latch-dd-trigger.latch-dd-default { width: 148px; min-width: 148px; padding: 0 10px; }
       .cfg-row:first-child { padding-top: 2px; }
       .cfg-row:last-child { border-bottom: none; padding-bottom: 2px; }
-      @media (min-width: 600px) {
+      @media (min-width: 760px) {
         .cfg-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .cfg-row { padding: 12px 0; border-bottom: 1px solid var(--border); }
-        .cfg-row:nth-child(odd) { padding-right: 16px; border-right: 1px solid var(--border); }
-        .cfg-row:nth-child(even) { padding-left: 16px; }
+        .cfg-row:nth-child(odd) { padding-right: 20px; border-right: 1px solid var(--border); }
+        .cfg-row:nth-child(even) { padding-left: 20px; }
         .cfg-row:nth-child(1), .cfg-row:nth-child(2) { padding-top: 2px; }
-        .cfg-row:nth-child(3), .cfg-row:nth-child(4) { border-bottom: none; padding-bottom: 2px; }
+        .cfg-row:nth-last-child(-n+2) { border-bottom: none; padding-bottom: 2px; }
       }
-      .cfg-label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 500; flex-shrink: 0; }
-      .cfg-ctrl { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+      .cfg-label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 500; min-width: 0; }
+      .cfg-ctrl { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; min-width: 0; }
       .edited-tag { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 6px; border: 1px solid rgba(16, 185, 129, 0.25); background: rgba(16, 185, 129, 0.1); color: #059669; font-size: 10px; font-weight: 600; line-height: 1.2; flex-shrink: 0; }
       html.dark .edited-tag { color: #34d399; background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.28); }
       .exc-row { padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
       .exc-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 11px; color: var(--text); }
       .exc-chip-del { background: none; border: none; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: 13px; line-height: 1; display: inline-flex; align-items: center; }
       .exc-chip-del:hover { color: #ef4444; }
-      .first-run-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 16px; padding: 14px 20px; margin-bottom: 20px; background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+      .first-run-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 16px; padding: 14px 20px; margin-bottom: 20px; background: var(--surface-88); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
       html.dark .first-run-banner { background: var(--surface-86); }
       .first-run-banner.staged { border-color: rgba(16, 185, 129, 0.28); color: #059669; }
       html.dark .first-run-banner.staged { color: #34d399; }
@@ -5428,8 +5782,8 @@ html.dark .dur-num-wrap:focus-within {
       .site-dot { width: 12px; height: 12px; border-radius: 999px; flex-shrink: 0; }
       .bottom-bar { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 40; max-width: calc(100vw - 24px); display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
       @media (min-width: 780px) { .bottom-bar { flex-wrap: nowrap; } }
-      .dock { position: relative; max-width: 100%; display: flex; align-items: center; gap: 2px; padding: 6px; border-radius: 999px; border: 1px solid var(--border); background: rgba(255,255,255,0.88); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); box-shadow: 0 18px 48px rgba(0,0,0,0.28); }
-      .save-dock { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 999px; border: 1px solid var(--border); background: rgba(255,255,255,0.88); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); box-shadow: 0 18px 48px rgba(0,0,0,0.28); }
+      .dock { position: relative; max-width: 100%; display: flex; align-items: center; gap: 2px; padding: 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-88); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); box-shadow: 0 18px 48px rgba(0,0,0,0.28); }
+      .save-dock { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-88); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); box-shadow: 0 18px 48px rgba(0,0,0,0.28); }
       html.dark .dock, html.dark .save-dock { background: var(--surface-88); }
       .save-btn-group { display: inline-flex; align-items: center; border-radius: 999px; }
       .save-btn-group.dirty { background: var(--accent); color: var(--accent-text); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22); }
@@ -5445,7 +5799,7 @@ html.dark .dur-num-wrap:focus-within {
       .save-drop-btn:hover { filter: brightness(1.08); }
       .save-drop-btn svg { transition: transform 0.15s ease; }
       .save-drop-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
-      .save-menu { position: absolute; right: 0; bottom: calc(100% + 12px); z-index: 55; width: 320px; max-width: calc(100vw - 24px); border-radius: 16px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42); overflow: hidden; opacity: 0; transform: translateY(6px) scale(0.97); pointer-events: none; transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1); }
+      .save-menu { position: absolute; right: 0; bottom: calc(100% + 12px); z-index: 55; width: 320px; max-width: calc(100vw - 24px); border-radius: 16px; border: 1px solid var(--border); background: var(--surface-96); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42); overflow: hidden; opacity: 0; transform: translateY(6px) scale(0.97); pointer-events: none; transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1); }
       html.dark .save-menu { background: var(--surface-96); }
       .save-menu.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
       .save-menu-hdr { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text); }
@@ -5458,8 +5812,8 @@ html.dark .dur-num-wrap:focus-within {
       .discard-dock-btn { display: none; align-items: center; padding: 8px 14px; border-radius: 999px; border: none; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; font-family: inherit; white-space: nowrap; transition: background 0.15s, color 0.15s; }
       .discard-dock-btn.visible { display: inline-flex; }
       .discard-dock-btn:hover { background: var(--surface-2); color: var(--text); }
-      .dock-brand { display: inline-flex; align-items: center; padding: 0 8px 0 8px; flex-shrink: 0; }
-      .dock-sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; flex-shrink: 0; }
+      .dock-brand { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; flex-shrink: 0; }
+      .dock-sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px 0 4px; flex-shrink: 0; }
       .dock-active-bg { position: absolute; top: 6px; left: 0; bottom: 6px; border-radius: 999px; background: var(--accent); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22); transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), width 0.32s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease; pointer-events: none; z-index: 0; }
       .dock-btn { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; border: none; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; font-family: inherit; white-space: nowrap; transition: color 0.2s ease; }
       .dock-btn:hover { color: var(--text); }
@@ -5505,7 +5859,7 @@ html.dark .dur-num-wrap:focus-within {
         from { opacity: 0; transform: translateY(14px) scale(0.982); }
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
-      .onboarding-card { width: 100%; max-width: 520px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); border-radius: 20px; padding: 28px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22); display: flex; flex-direction: column; gap: 20px; animation: onboarding-enter 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      .onboarding-card { width: 100%; max-width: 520px; border: 1px solid var(--border); background: var(--surface-92); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); border-radius: 20px; padding: 28px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22); display: flex; flex-direction: column; gap: 20px; animation: onboarding-enter 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
       html.dark .onboarding-card { background: var(--surface-90); }
       @keyframes splash-spin {
         from { transform: rotate(0deg); }
@@ -5520,7 +5874,7 @@ html.dark .dur-num-wrap:focus-within {
       body.welcome-loading .install-splash { display: flex; }
       body.welcome-loading.welcome-exiting .install-splash { opacity: 0; transform: scale(0.985); pointer-events: none; }
       body.welcome-loading .onboarding-wrap, body.welcome-loading .container, body.welcome-loading .bottom-bar { display: none !important; }
-      .splash-card { width: 100%; max-width: 340px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border-radius: 22px; padding: 34px 28px 30px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.2); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; animation: section-enter 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      .splash-card { width: 100%; max-width: 340px; border: 1px solid var(--border); background: var(--surface-90); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border-radius: 22px; padding: 34px 28px 30px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.2); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; animation: section-enter 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; }
       html.dark .splash-card { background: var(--surface-90); }
       .splash-emblem { position: relative; width: 74px; height: 74px; display: flex; align-items: center; justify-content: center; }
       .splash-ring { position: absolute; inset: 0; width: 74px; height: 74px; animation: splash-spin 1.15s linear infinite; }
@@ -5552,7 +5906,7 @@ html.dark .dur-num-wrap:focus-within {
       .filter-trigger .filter-chev { margin-left: auto; color: var(--muted); display: inline-flex; transition: transform 0.15s ease; }
       .filter-trigger[aria-expanded="true"] .filter-chev { transform: rotate(180deg); }
       .filter-count-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
-      .filter-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 55; width: 100%; border-radius: 16px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); padding: 6px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.34); display: flex; flex-direction: column; gap: 2px; opacity: 0; transform: translateY(-6px) scale(0.97); pointer-events: none; transition: opacity 0.16s ease, transform 0.16s cubic-bezier(0.16, 1, 0.3, 1); }
+      .filter-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 55; width: 100%; border-radius: 16px; border: 1px solid var(--border); background: var(--surface-96); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); padding: 6px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.34); display: flex; flex-direction: column; gap: 2px; opacity: 0; transform: translateY(-6px) scale(0.97); pointer-events: none; transition: opacity 0.16s ease, transform 0.16s cubic-bezier(0.16, 1, 0.3, 1); }
       html.dark .filter-menu { background: var(--surface-96); }
       .filter-menu.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
       .filter-opt { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 12px; border: none; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; font-family: inherit; text-align: left; transition: background 0.12s, color 0.12s; }
@@ -5574,7 +5928,7 @@ html.dark .dur-num-wrap:focus-within {
       .preview-scaler { position: absolute; top: 0; left: 0; width: 1280px; height: 720px; transform-origin: top left; }
       .how-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
       @media (max-width: 720px) { .how-grid { grid-template-columns: 1fr; } }
-      .how-card { border: 1px solid var(--border); background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+      .how-card { border: 1px solid var(--border); background: var(--surface-88); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
       .slider-ctrl { width: 172px; }
       .num-pill { display: inline-flex; align-items: center; width: 72px; padding: 6px 10px; border-radius: 12px; border: 1px solid transparent; background: var(--surface-2); transition: border-color 0.15s ease; }
       .num-pill:focus-within { border-color: var(--accent); }
@@ -5721,32 +6075,35 @@ html.dark .dur-num-wrap:focus-within {
             </button>
           </div>
           <div id="addRuleOpts" class="add-opts-drawer">
-            <div class="between">
-              <div class="row" style="gap:16px;">
-                <div style="display:inline-flex;align-items:center;gap:8px;">
-                  <span>Unlock with</span>
-                  <div class="hover-tip">
-                    <select id="newRuleAuth">
-                      <option value="master">Master Password</option>
-                      <option value="custom-pin">Custom Password</option>
-                    </select>
-                    <div class="tip-box">Unlock with your Master Password or assign a separate custom password just for this rule.</div>
-                  </div>
-                </div>
-                <div id="newPinWrap" class="pw-box" style="width:168px;display:none;border-radius:8px;">
-                  <input id="newPin" type="password" placeholder="Site password (4+)" style="padding:5px 4px 5px 10px;font-size:12px;" />
-                  <button type="button" class="pw-eye" data-eye="newPin" style="padding:5px 8px;" aria-label="Show password">${EYE_OPEN_SVG}</button>
-                </div>
-                <span id="newPinHint" style="display:none;font-size:11px;color:#d97706;font-weight:500;"></span>
-                <div style="display:inline-flex;align-items:center;gap:8px;">
-                  <span>Auto-lock</span>
-                  <div class="hover-tip">
-                    <div id="newRuleIdleControl"></div>
-                    <div class="tip-box">Auto-lock after inactivity: use your Security setting or pick a timeout for this rule.</div>
-                  </div>
+            <div class="add-opts-grid">
+              <div class="add-opt-cell">
+                <span>Unlock with</span>
+                <div class="hover-tip">
+                  <select id="newRuleAuth">
+                    <option value="master">Master Password</option>
+                    <option value="custom-pin">Custom Password</option>
+                  </select>
+                  <div class="tip-box">Unlock with your Master Password or assign a separate custom password just for this rule.</div>
                 </div>
               </div>
-              <div style="display:inline-flex;align-items:center;gap:8px;">
+              <div id="newPinCol" style="display:none;flex-direction:column;gap:4px;min-width:0;">
+                <div class="add-opt-cell">
+                  <span>Site password</span>
+                  <div id="newPinWrap" class="pw-box">
+                    <input id="newPin" type="password" placeholder="4+ characters" style="padding:5px 4px 5px 12px;font-size:12px;" />
+                    <button type="button" class="pw-eye" data-eye="newPin" style="padding:5px 10px;" aria-label="Show password">${EYE_OPEN_SVG}</button>
+                  </div>
+                </div>
+                <span id="newPinHint" style="display:none;font-size:11px;color:#d97706;font-weight:500;text-align:right;"></span>
+              </div>
+              <div class="add-opt-cell">
+                <span>Auto-lock</span>
+                <div class="hover-tip">
+                  <div id="newRuleIdleControl"></div>
+                  <div class="tip-box">Auto-lock after inactivity: use your Security setting or pick a timeout for this rule.</div>
+                </div>
+              </div>
+              <div class="add-opt-cell">
                 <span>Hide title &amp; domain</span>
                 <div class="hover-tip">
                   <select id="newRuleCloak">
@@ -5755,6 +6112,28 @@ html.dark .dur-num-wrap:focus-within {
                     <option value="hide">Hidden</option>
                   </select>
                   <div class="tip-box tip-right">Hides this site's Chrome tab title behind "Locked Tab" and shows "Protected Tab" on lock screens and in the popup.</div>
+                </div>
+              </div>
+              <div class="add-opt-cell">
+                <span>Auto-lock on tab switch</span>
+                <div class="hover-tip">
+                  <select id="newRuleTabSwitch">
+                    <option value="default">Off (Global)</option>
+                    <option value="on">On</option>
+                    <option value="off">Off</option>
+                  </select>
+                  <div class="tip-box tip-right">Immediately locks this site whenever you switch away to another tab, or follows your global Security default.</div>
+                </div>
+              </div>
+              <div class="add-opt-cell">
+                <span>Pause tab &amp; audio</span>
+                <div class="hover-tip">
+                  <select id="newRuleMutePause">
+                    <option value="default">Off (Global)</option>
+                    <option value="on">On</option>
+                    <option value="off">Off</option>
+                  </select>
+                  <div class="tip-box tip-right">Halts active page scripts, timers, background requests, and tab audio whenever this site locks, or follows your global Security default.</div>
                 </div>
               </div>
             </div>
@@ -5836,6 +6215,17 @@ html.dark .dur-num-wrap:focus-within {
           </div>
           <div class="setting-row">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span>Auto-lock tab when switching away</span>
+              <span class="default-pill">Global Default</span>
+              <span class="edited-tag" data-edited-key="lockOnTabSwitch" style="display:none;">Edited</span>
+            </div>
+            <div class="hover-tip">
+              <input type="checkbox" id="lockOnTabSwitchCheck" class="latch-toggle" />
+              <div class="tip-box tip-right">Global default: immediately locks an unlocked protected tab or guard page when you switch to another tab unless overridden per rule.</div>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span>Auto-lock on OS sleep / screen lock</span>
               <span class="edited-tag" data-edited-key="lockOnScreenLock" style="display:none;">Edited</span>
             </div>
@@ -5876,12 +6266,12 @@ html.dark .dur-num-wrap:focus-within {
           </div>
           <div class="setting-row">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span>Password-protect Chrome's Extensions page</span>
+              <span>Password-protect browser's Extensions page</span>
               <span class="edited-tag" data-edited-key="guardExtensionsPage" style="display:none;">Edited</span>
             </div>
             <div class="hover-tip">
               <input type="checkbox" id="guardCheck" class="latch-toggle" />
-              <div class="tip-box tip-right">Redirects chrome://extensions to your lock screen so protected tabs cannot be bypassed casually.</div>
+              <div class="tip-box tip-right">Redirects your browser's Extensions page to your lock screen so protected tabs cannot be bypassed casually.</div>
             </div>
           </div>
         </div>
@@ -5893,11 +6283,12 @@ html.dark .dur-num-wrap:focus-within {
           <div class="setting-row">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span>Pause tab activity &amp; silence audio when locked</span>
+              <span class="default-pill">Global Default</span>
               <span class="edited-tag" data-edited-key="muteAndPauseOnLock" style="display:none;">Edited</span>
             </div>
             <div class="hover-tip">
               <input type="checkbox" id="muteCheck" class="latch-toggle" />
-              <div class="tip-box tip-right">Stops page loading, silences all audio/video streams, and redirects the tab to the lock screen so scripts cannot keep running.</div>
+              <div class="tip-box tip-right">Global default: stops page loading, silences all audio/video streams, and redirects the tab to the lock screen so scripts cannot keep running unless overridden per rule.</div>
             </div>
           </div>
           <div class="setting-row">
@@ -6070,7 +6461,7 @@ html.dark .dur-num-wrap:focus-within {
           <div class="setting-row" style="flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span>Background Color</span>
-              <span class="edited-tag" data-edited-key="darkBgColor" style="display:none;">Edited</span>
+              <span class="edited-tag" data-edited-key="bgColor" style="display:none;">Edited</span>
             </div>
             <div class="row" style="gap:10px;">
               <span id="darkBgLabel" style="font-size:11px;color:var(--muted);text-transform:uppercase;margin-right:4px;">#18191C</span>
@@ -6449,6 +6840,14 @@ html.dark .dur-num-wrap:focus-within {
             <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Dropdown ((Global), Off, or Hidden) that masks a site&rsquo;s Chrome tab title as &ldquo;Locked Tab&rdquo; and domain as &ldquo;Protected Tab&rdquo;.</span>
           </div>
           <div class="setting-row" style="padding:14px 24px;">
+            <span style="font-size:14px;font-weight:500;">Auto-lock on tab switch dropdown</span>
+            <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Dropdown ((Global), On, or Off) inside rule and guard Configure drawers that immediately locks the tab as soon as you switch to another tab.</span>
+          </div>
+          <div class="setting-row" style="padding:14px 24px;">
+            <span style="font-size:14px;font-weight:500;">Pause tab &amp; audio dropdown</span>
+            <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Dropdown ((Global), On, or Off) inside rule Configure drawers and Add Options that halts page scripts and silences tab audio when locked.</span>
+          </div>
+          <div class="setting-row" style="padding:14px 24px;">
             <span style="font-size:14px;font-weight:500;">Site Color</span>
             <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Automatically extracts colors from the site&rsquo;s logo/favicon when added, or lets you pick any custom hue in Configure.</span>
           </div>
@@ -6467,6 +6866,10 @@ html.dark .dur-num-wrap:focus-within {
             <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Off by default. When enabled, opening any website from your rules in a new tab locks that new tab automatically, even if the website is already unlocked in another tab.</span>
           </div>
           <div class="setting-row" style="padding:14px 24px;">
+            <span style="font-size:14px;font-weight:500;">Auto-lock tab when switching away (Global Default)</span>
+            <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Off by default. Immediately locks an unlocked protected website, Extension Settings, or Extensions guard tab the moment you switch away to another browser tab.</span>
+          </div>
+          <div class="setting-row" style="padding:14px 24px;">
             <span style="font-size:14px;font-weight:500;">Auto-lock on OS sleep / screen lock</span>
             <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Immediately locks all protected tabs and clears active unlock timers when your computer sleeps, closes its lid, or locks its OS screen.</span>
           </div>
@@ -6479,12 +6882,12 @@ html.dark .dur-num-wrap:focus-within {
             <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Requires your Master Password (or optional Custom Password) before opening Latch Settings and automatically re-locks settings using its inactivity timeout.</span>
           </div>
           <div class="setting-row" style="padding:14px 24px;">
-            <span style="font-size:14px;font-weight:500;">Password-protect Chrome&rsquo;s Extensions page</span>
-            <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Off by default. When enabled, redirects chrome://extensions to your lock screen with configurable password, auto-lock, color, and title hiding.</span>
+            <span style="font-size:14px;font-weight:500;">Password-protect browser&rsquo;s Extensions page</span>
+            <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Off by default. When enabled, redirects your browser&rsquo;s Extensions page to your lock screen with configurable password, auto-lock, color, and title hiding.</span>
           </div>
           <div class="setting-row" style="padding:14px 24px;">
-            <span style="font-size:14px;font-weight:500;">Pause tab activity &amp; silence audio when locked</span>
-            <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Off by default. When enabled, halts page loading, cancels media playback, and mutes tab audio as soon as a tab locks.</span>
+            <span style="font-size:14px;font-weight:500;">Pause tab activity &amp; silence audio when locked (Global Default)</span>
+            <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Off by default. Global default that halts page loading, cancels media playback, and mutes tab audio as soon as a tab locks unless overridden per rule.</span>
           </div>
           <div class="setting-row" style="padding:14px 24px;">
             <span style="font-size:14px;font-weight:500;">Hide tab titles &amp; domain names (Global Default)</span>
@@ -6501,8 +6904,8 @@ html.dark .dur-num-wrap:focus-within {
 
           <div style="padding:10px 24px;background:var(--surface-2);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent);">Theme &amp; Lock Screen</div>
           <div class="setting-row" style="padding:14px 24px;">
-            <span style="font-size:14px;font-weight:500;">Theme (Light / Dark)</span>
-            <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Switches Latch Settings, the toolbar popup, and all lock screens between Light paper and Matte Charcoal Dark.</span>
+            <span style="font-size:14px;font-weight:500;">Theme (Light / Dark) &amp; Background Color</span>
+            <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Switches Settings, popup, and lock screens between custom Light paper palettes and Dark matte palettes. Selecting a light or dark color in the custom picker switches modes automatically.</span>
           </div>
           <div class="setting-row" style="padding:14px 24px;">
             <span style="font-size:14px;font-weight:500;">Accent Color &amp; Use accent color only</span>
@@ -6811,6 +7214,24 @@ html.dark .dur-num-wrap:focus-within {
     );
     return;
   }
+  const FAVICON_LIGHT = '${buildAutoContrastSvgFaviconUri(false)}';
+  const FAVICON_DARK = '${buildAutoContrastSvgFaviconUri(true)}';
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const syncBrowserTheme = (matches) => {
+      const fav = document.getElementById('latch-favicon');
+      if (fav) fav.setAttribute('href', matches ? FAVICON_DARK : FAVICON_LIGHT);
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'SET_BROWSER_THEME', isDark: Boolean(matches) }).catch(() => {});
+        }
+      } catch {}
+    };
+    syncBrowserTheme(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', (e) => syncBrowserTheme(e.matches));
+    }
+  }
   const initParams = new URLSearchParams(window.location.search);
   const setupCompleteAtBoot = LatchCrypto.isSetupComplete(savedConfig);
   const isFirstInstallWelcome = initParams.get('welcome') === '1' && !setupCompleteAtBoot;
@@ -6820,11 +7241,6 @@ html.dark .dur-num-wrap:focus-within {
   LatchCrypto.applyDarkThemeVars(bootApp);
   document.documentElement.style.setProperty('--accent', bootAccent);
   document.documentElement.style.setProperty('--accent-text', LatchCrypto.getContrastText(bootAccent));
-  const bootWashed = LatchCrypto.getWashedLogoColors(bootAccent);
-  document.querySelectorAll('.latch-logo-badge').forEach((badge) => {
-    badge.style.backgroundColor = bootWashed.bg;
-    badge.style.color = bootWashed.fg;
-  });
   if (isFirstInstallWelcome) {
     try { window.history.replaceState(null, '', 'options.html'); } catch {}
     document.body.classList.add('welcome-loading');
@@ -6895,6 +7311,10 @@ html.dark .dur-num-wrap:focus-within {
     r && (r.stealthMode === 'default' || r.stealthMode === 'hide' || r.stealthMode === 'show')
       ? r.stealthMode
       : (r && r.stealthCloak ? 'hide' : 'default');
+  const normRuleTabSwitch = (m) =>
+    m === 'on' || m === 'off' ? m : 'default';
+  const normRuleMutePause = (m) =>
+    m === 'on' || m === 'off' ? m : 'default';
 
   const createEditedTag = (label) => {
     const s = document.createElement('span');
@@ -6922,6 +7342,8 @@ html.dark .dur-num-wrap:focus-within {
       return normHexVal(saved.accentColors && saved.accentColors[0]) !== normHexVal(draft.accentColors && draft.accentColors[0]);
     }
     if (field === 'stealth') return normRuleStealth(saved) !== normRuleStealth(draft);
+    if (field === 'tabSwitch') return normRuleTabSwitch(saved.lockOnTabSwitchMode) !== normRuleTabSwitch(draft.lockOnTabSwitchMode);
+    if (field === 'mutePause') return normRuleMutePause(saved.muteAndPauseMode) !== normRuleMutePause(draft.muteAndPauseMode);
     if (field === 'exceptions') return JSON.stringify(saved.exceptions || []) !== JSON.stringify(draft.exceptions || []);
     return false;
   };
@@ -6934,6 +7356,8 @@ html.dark .dur-num-wrap:focus-within {
       isRuleFieldDirty(saved, draft, 'idle') ||
       isRuleFieldDirty(saved, draft, 'color') ||
       isRuleFieldDirty(saved, draft, 'stealth') ||
+      isRuleFieldDirty(saved, draft, 'tabSwitch') ||
+      isRuleFieldDirty(saved, draft, 'mutePause') ||
       isRuleFieldDirty(saved, draft, 'exceptions')
     );
   };
@@ -6967,6 +7391,7 @@ html.dark .dur-num-wrap:focus-within {
       if (field === 'idle') return (ss.settingsLockIdleMinutes ?? 0) !== (ds.settingsLockIdleMinutes ?? 0);
       if (field === 'color') return normHexVal(ss.settingsLockColor) !== normHexVal(ds.settingsLockColor);
       if (field === 'stealth') return normRuleStealth({ stealthMode: ss.settingsLockStealthMode }) !== normRuleStealth({ stealthMode: ds.settingsLockStealthMode });
+      if (field === 'tabSwitch') return normRuleTabSwitch(ss.settingsLockOnTabSwitchMode) !== normRuleTabSwitch(ds.settingsLockOnTabSwitchMode);
       return false;
     }
     if (field === 'enabled') return Boolean(ss.guardExtensionsPage) !== Boolean(ds.guardExtensionsPage);
@@ -6980,6 +7405,7 @@ html.dark .dur-num-wrap:focus-within {
     if (field === 'idle') return (ss.extensionsGuardIdleMinutes ?? 0) !== (ds.extensionsGuardIdleMinutes ?? 0);
     if (field === 'color') return normHexVal(ss.extensionsGuardColor) !== normHexVal(ds.extensionsGuardColor);
     if (field === 'stealth') return normRuleStealth({ stealthMode: ss.extensionsGuardStealthMode }) !== normRuleStealth({ stealthMode: ds.extensionsGuardStealthMode });
+    if (field === 'tabSwitch') return normRuleTabSwitch(ss.extensionsGuardOnTabSwitchMode) !== normRuleTabSwitch(ds.extensionsGuardOnTabSwitchMode);
     return false;
   };
 
@@ -6988,7 +7414,8 @@ html.dark .dur-num-wrap:focus-within {
     isGuardFieldDirty(guardId, 'auth') ||
     isGuardFieldDirty(guardId, 'idle') ||
     isGuardFieldDirty(guardId, 'color') ||
-    isGuardFieldDirty(guardId, 'stealth')
+    isGuardFieldDirty(guardId, 'stealth') ||
+    isGuardFieldDirty(guardId, 'tabSwitch')
   );
 
   const getEditedMap = () => {
@@ -6998,9 +7425,12 @@ html.dark .dur-num-wrap:focus-within {
     const da = config.auth || {};
     const ds = config.settings || {};
     const dp = config.appearance || {};
+    const darkBgDirty = normHexVal(LatchCrypto.resolveDarkBgPalette(sp.darkBgColor).bg) !== normHexVal(LatchCrypto.resolveDarkBgPalette(dp.darkBgColor).bg);
+    const lightBgDirty = normHexVal(LatchCrypto.resolveLightBgPalette(sp.lightBgColor).bg) !== normHexVal(LatchCrypto.resolveLightBgPalette(dp.lightBgColor).bg);
     return {
       globalIdle: ss.globalIdleMinutes !== ds.globalIdleMinutes,
       lockNewTabs: Boolean(ss.lockNewTabsForRules) !== Boolean(ds.lockNewTabsForRules),
+      lockOnTabSwitch: Boolean(ss.lockOnTabSwitch) !== Boolean(ds.lockOnTabSwitch),
       lockOnScreenLock: (ss.lockOnScreenLock !== false) !== (ds.lockOnScreenLock !== false),
       lockProfileOnStartup: Boolean(ss.lockProfileOnStartup) !== Boolean(ds.lockProfileOnStartup),
       lockSettingsWithMaster: Boolean(ss.lockSettingsWithMaster) !== Boolean(ds.lockSettingsWithMaster),
@@ -7010,7 +7440,9 @@ html.dark .dur-num-wrap:focus-within {
       masterPassword: (sa.masterHash || null) !== (da.masterHash || null) || (sa.masterSalt || null) !== (da.masterSalt || null),
       securityQuestions: JSON.stringify(sa.securityQuestions || []) !== JSON.stringify(da.securityQuestions || []),
       theme: sp.theme !== dp.theme,
-      darkBgColor: normHexVal(LatchCrypto.resolveDarkBgPalette(sp.darkBgColor).bg) !== normHexVal(LatchCrypto.resolveDarkBgPalette(dp.darkBgColor).bg),
+      darkBgColor: darkBgDirty,
+      lightBgColor: lightBgDirty,
+      bgColor: darkBgDirty || lightBgDirty,
       accentColor: normHexVal(sp.accentColor) !== normHexVal(dp.accentColor),
       useAccentOnly: Boolean(sp.useAccentOnly) !== Boolean(dp.useAccentOnly),
       glowIntensity: (sp.glowIntensity || 'vivid') !== (dp.glowIntensity || 'vivid'),
@@ -7042,6 +7474,8 @@ html.dark .dur-num-wrap:focus-within {
       if (isRuleFieldDirty(prev, rule, 'enabled')) parts.push(rule.enabled ? 'Turned on' : 'Turned off');
       if (isRuleFieldDirty(prev, rule, 'auth')) parts.push('Unlock');
       if (isRuleFieldDirty(prev, rule, 'idle')) parts.push('Auto-lock');
+      if (isRuleFieldDirty(prev, rule, 'tabSwitch')) parts.push('Tab switch');
+      if (isRuleFieldDirty(prev, rule, 'mutePause')) parts.push('Pause & silence');
       if (isRuleFieldDirty(prev, rule, 'color')) parts.push('Color');
       if (isRuleFieldDirty(prev, rule, 'stealth')) parts.push('Hide title');
       if (isRuleFieldDirty(prev, rule, 'exceptions')) parts.push('Exceptions');
@@ -7065,6 +7499,7 @@ html.dark .dur-num-wrap:focus-within {
       if (isGuardFieldDirty(g.id, 'enabled')) parts.push(g.onVal ? 'Turned on' : 'Turned off');
       if (isGuardFieldDirty(g.id, 'auth')) parts.push('Unlock');
       if (isGuardFieldDirty(g.id, 'idle')) parts.push('Auto-lock');
+      if (isGuardFieldDirty(g.id, 'tabSwitch')) parts.push('Tab switch');
       if (isGuardFieldDirty(g.id, 'color')) parts.push('Color');
       if (isGuardFieldDirty(g.id, 'stealth')) parts.push('Hide title');
       if (parts.length > 0) {
@@ -7077,13 +7512,15 @@ html.dark .dur-num-wrap:focus-within {
     const dp = config.appearance || {};
     if (ed.globalIdle) items.push({ section: 'Security', label: 'Auto-lock after inactivity', detail: ds.globalIdleMinutes === 0 ? 'Off' : ds.globalIdleMinutes + ' min' });
     if (ed.lockNewTabs) items.push({ section: 'Security', label: 'Lock newly opened tabs', detail: ds.lockNewTabsForRules ? 'On' : 'Off' });
+    if (ed.lockOnTabSwitch) items.push({ section: 'Security', label: 'Auto-lock tab on switch', detail: ds.lockOnTabSwitch ? 'On' : 'Off' });
     if (ed.lockOnScreenLock) items.push({ section: 'Security', label: 'Auto-lock on OS sleep', detail: ds.lockOnScreenLock !== false ? 'On' : 'Off' });
     if (ed.muteAndPauseOnLock) items.push({ section: 'Security', label: 'Pause tab & silence audio', detail: ds.muteAndPauseOnLock ? 'On' : 'Off' });
     if (ed.stealthGlobal) items.push({ section: 'Security', label: 'Hide titles & domains', detail: (ds.stealthCloakGlobal || ds.stealthHideDomain) ? 'On' : 'Off' });
     if (ed.masterPassword) items.push({ section: 'Security', label: (savedConfig.auth && savedConfig.auth.masterHash) ? 'Master Password updated' : 'Master Password created' });
     if (ed.securityQuestions) items.push({ section: 'Security', label: (savedConfig.auth && savedConfig.auth.securityQuestions && savedConfig.auth.securityQuestions.length) ? 'Recovery Questions updated' : 'Recovery Questions set' });
     if (ed.theme) items.push({ section: 'Theme', label: 'Theme', detail: dp.theme === 'dark' ? 'Dark' : 'Light' });
-    if (ed.darkBgColor) items.push({ section: 'Theme', label: 'Background Color', detail: LatchCrypto.resolveDarkBgPalette(dp.darkBgColor).bg });
+    if (ed.darkBgColor) items.push({ section: 'Theme', label: 'Dark Background Color', detail: LatchCrypto.resolveDarkBgPalette(dp.darkBgColor).bg });
+    if (ed.lightBgColor) items.push({ section: 'Theme', label: 'Light Background Color', detail: LatchCrypto.resolveLightBgPalette(dp.lightBgColor).bg });
     if (ed.accentColor) items.push({ section: 'Theme', label: 'Accent Color', detail: normHexVal(dp.accentColor) });
     if (ed.useAccentOnly) items.push({ section: 'Theme', label: 'Use accent color only', detail: dp.useAccentOnly ? 'On' : 'Off' });
     if (ed.glowIntensity) items.push({ section: 'Theme', label: 'Gradient Glow', detail: dp.glowIntensity === 'soft' ? 'Soft' : 'Vivid' });
@@ -7270,7 +7707,12 @@ html.dark .dur-num-wrap:focus-within {
   }
 
   let pickerHsv = hexToHsv((config.appearance && config.appearance.accentColor) || '#E07A4B');
-  let darkBgHsv = hexToHsv(LatchCrypto.resolveDarkBgPalette(config.appearance && config.appearance.darkBgColor).bg);
+  const getActiveBgPalette = (app = config.appearance) => (
+    app && app.theme === 'dark'
+      ? LatchCrypto.resolveDarkBgPalette(app.darkBgColor)
+      : LatchCrypto.resolveLightBgPalette(app && app.lightBgColor)
+  );
+  let darkBgHsv = hexToHsv(getActiveBgPalette().bg);
   let previewTimer = null;
   const scheduleLivePreview = (delayMs = 80) => {
     if (previewTimer) clearTimeout(previewTimer);
@@ -7306,6 +7748,7 @@ html.dark .dur-num-wrap:focus-within {
         preview: '1',
         pTheme: a.theme || 'dark',
         pDarkBg: LatchCrypto.resolveDarkBgPalette(a.darkBgColor).bg,
+        pLightBg: LatchCrypto.resolveLightBgPalette(a.lightBgColor).bg,
         pAccent: a.accentColor || '#E07A4B',
         pGlow: a.glowIntensity || 'vivid',
         pAnim: a.animateGlow !== false ? '1' : '0',
@@ -7341,7 +7784,7 @@ html.dark .dur-num-wrap:focus-within {
   };
 
   const syncDarkBgPickerUi = (syncHsv) => {
-    const bgHex = LatchCrypto.resolveDarkBgPalette(config.appearance && config.appearance.darkBgColor).bg.toUpperCase();
+    const bgHex = getActiveBgPalette().bg.toUpperCase();
     if (syncHsv) darkBgHsv = hexToHsv(bgHex);
     const pad = document.getElementById('darkBgSvPad');
     const knob = document.getElementById('darkBgSvKnob');
@@ -7367,11 +7810,6 @@ html.dark .dur-num-wrap:focus-within {
     const accent = (app.accentColor || '#E07A4B').toUpperCase();
     document.documentElement.style.setProperty('--accent', accent);
     document.documentElement.style.setProperty('--accent-text', LatchCrypto.getContrastText(accent));
-    const washed = LatchCrypto.getWashedLogoColors(accent);
-    document.querySelectorAll('.latch-logo-badge').forEach((badge) => {
-      badge.style.backgroundColor = washed.bg;
-      badge.style.color = washed.fg;
-    });
     const vivid = app.glowIntensity !== 'soft';
     const animGlow = app.animateGlow !== false;
     const glowA = document.getElementById('ambGlowA');
@@ -7413,11 +7851,10 @@ html.dark .dur-num-wrap:focus-within {
     const accent = ((config.appearance && config.appearance.accentColor) || '#E07A4B').toUpperCase();
     document.getElementById('accentHexLabel').textContent = accent;
 
-    const isDark = config.appearance && config.appearance.theme === 'dark';
-    const activeDarkPal = LatchCrypto.resolveDarkBgPalette(config.appearance && config.appearance.darkBgColor);
+    const activeBgPal = getActiveBgPalette();
     const darkBgLabel = document.getElementById('darkBgLabel');
     if (darkBgLabel) {
-      darkBgLabel.textContent = activeDarkPal.bg;
+      darkBgLabel.textContent = activeBgPal.bg;
     }
 
     document.querySelectorAll('.theme-opt').forEach((btn) => {
@@ -7430,7 +7867,7 @@ html.dark .dur-num-wrap:focus-within {
       btn.classList.toggle('active', btn.dataset.hex.toLowerCase() === accent.toLowerCase());
     });
     document.querySelectorAll('.bg-swatch').forEach((btn) => {
-      btn.classList.toggle('active', isDark && btn.dataset.hex.toUpperCase() === activeDarkPal.bg.toUpperCase());
+      btn.classList.toggle('active', btn.dataset.hex.toUpperCase() === activeBgPal.bg.toUpperCase());
     });
     syncColorPickerUi(syncPicker);
     syncDarkBgPickerUi(syncPicker);
@@ -7526,6 +7963,21 @@ html.dark .dur-num-wrap:focus-within {
     if (newRuleCloakEl) {
       const defOpt = newRuleCloakEl.querySelector('option[value="default"]');
       if (defOpt) defOpt.textContent = (globalHide ? 'Hidden' : 'Off') + ' (Global)';
+      if (newRuleCloakEl._latchRefresh) newRuleCloakEl._latchRefresh();
+    }
+    const globalTabSwitch = Boolean(config.settings && config.settings.lockOnTabSwitch);
+    const newRuleTabSwitchEl = document.getElementById('newRuleTabSwitch');
+    if (newRuleTabSwitchEl) {
+      const defOpt = newRuleTabSwitchEl.querySelector('option[value="default"]');
+      if (defOpt) defOpt.textContent = (globalTabSwitch ? 'On' : 'Off') + ' (Global)';
+      if (newRuleTabSwitchEl._latchRefresh) newRuleTabSwitchEl._latchRefresh();
+    }
+    const globalMutePause = Boolean(config.settings && config.settings.muteAndPauseOnLock);
+    const newRuleMutePauseEl = document.getElementById('newRuleMutePause');
+    if (newRuleMutePauseEl) {
+      const defOpt = newRuleMutePauseEl.querySelector('option[value="default"]');
+      if (defOpt) defOpt.textContent = (globalMutePause ? 'On' : 'Off') + ' (Global)';
+      if (newRuleMutePauseEl._latchRefresh) newRuleMutePauseEl._latchRefresh();
     }
   };
 
@@ -7837,6 +8289,7 @@ html.dark .dur-num-wrap:focus-within {
     const themeAccent = ((config.appearance && config.appearance.accentColor) || '#E07A4B').toUpperCase();
     const globalIdle = Number((config.settings && config.settings.globalIdleMinutes) || 0);
     const globalHide = Boolean(config.settings && (config.settings.stealthCloakGlobal || config.settings.stealthHideDomain));
+    const globalTabSwitch = Boolean(config.settings && config.settings.lockOnTabSwitch);
 
     const profileAuthType = config.auth.profileLockAuthType === 'custom-pin' ? 'custom-pin' : 'master';
     const hasProfilePin = Boolean(config.auth.profileLockPinHash && config.auth.profileLockPinSalt);
@@ -7849,6 +8302,11 @@ html.dark .dur-num-wrap:focus-within {
         ? config.settings.settingsLockStealthMode
         : 'default';
     const settingsEffectiveStealth = settingsStealthMode === 'hide' ? true : settingsStealthMode === 'show' ? false : globalHide;
+    const settingsTabSwitchMode =
+      config.settings.settingsLockOnTabSwitchMode === 'on' || config.settings.settingsLockOnTabSwitchMode === 'off'
+        ? config.settings.settingsLockOnTabSwitchMode
+        : 'default';
+    const settingsEffectiveTabSwitch = LatchCrypto.resolveRuleTabSwitch(settingsTabSwitchMode, config.settings);
 
     const extAuthType = config.auth.extensionsGuardAuthType === 'custom-pin' ? 'custom-pin' : 'master';
     const hasExtPin = Boolean(config.auth.extensionsGuardPinHash && config.auth.extensionsGuardPinSalt);
@@ -7859,6 +8317,11 @@ html.dark .dur-num-wrap:focus-within {
         ? config.settings.extensionsGuardStealthMode
         : 'default';
     const extEffectiveStealth = extStealthMode === 'hide' ? true : extStealthMode === 'show' ? false : globalHide;
+    const extTabSwitchMode =
+      config.settings.extensionsGuardOnTabSwitchMode === 'on' || config.settings.extensionsGuardOnTabSwitchMode === 'off'
+        ? config.settings.extensionsGuardOnTabSwitchMode
+        : 'default';
+    const extEffectiveTabSwitch = LatchCrypto.resolveRuleTabSwitch(extTabSwitchMode, config.settings);
 
     const guards = [
       {
@@ -7905,6 +8368,7 @@ html.dark .dur-num-wrap:focus-within {
             ? (hasSettingsPin ? 'Custom password' : 'Master (Password not set)')
             : 'Master') +
           ' · ' + (settingsIdleVal === 0 ? 'Global (' + formatIdle(settingsEffectiveIdle) + ')' : formatIdle(settingsIdleVal)) +
+          (settingsEffectiveTabSwitch ? ' · Lock on tab switch' : '') +
           (settingsEffectiveStealth ? ' · Title & domain hidden' : '') +
           (config.settings.settingsLockColor ? ' · ' + config.settings.settingsLockColor.toUpperCase() : ''),
         enabled: Boolean(config.settings.lockSettingsWithMaster),
@@ -7941,15 +8405,20 @@ html.dark .dur-num-wrap:focus-within {
         setStealth: (modeVal) => {
           config.settings.settingsLockStealthMode = modeVal;
         },
+        tabSwitchVal: settingsTabSwitchMode,
+        setTabSwitch: (modeVal) => {
+          config.settings.settingsLockOnTabSwitchMode = modeVal;
+        },
       },
       {
         id: 'extensions',
-        title: "Password-protect Chrome's Extensions page",
+        title: "Password-protect browser's Extensions page",
         subtitle:
           (extAuthType === 'custom-pin'
             ? (hasExtPin ? 'Custom password' : 'Master (Password not set)')
             : 'Master') +
           ' · ' + (extIdleVal === 0 ? 'Global (' + formatIdle(extEffectiveIdle) + ')' : formatIdle(extIdleVal)) +
+          (extEffectiveTabSwitch ? ' · Lock on tab switch' : '') +
           (extEffectiveStealth ? ' · Title & domain hidden' : '') +
           (config.settings.extensionsGuardColor ? ' · ' + config.settings.extensionsGuardColor.toUpperCase() : ''),
         enabled: Boolean(config.settings.guardExtensionsPage),
@@ -7985,6 +8454,10 @@ html.dark .dur-num-wrap:focus-within {
         stealthVal: extStealthMode,
         setStealth: (modeVal) => {
           config.settings.extensionsGuardStealthMode = modeVal;
+        },
+        tabSwitchVal: extTabSwitchMode,
+        setTabSwitch: (modeVal) => {
+          config.settings.extensionsGuardOnTabSwitchMode = modeVal;
         },
       },
     ];
@@ -8119,11 +8592,10 @@ html.dark .dur-num-wrap:focus-within {
         authLbl.appendChild(authSpan);
         if (isGuardFieldDirty(g.id, 'auth')) authLbl.appendChild(createEditedTag('Edited'));
 
-        const authCtrl = document.createElement('div');
-        authCtrl.className = 'cfg-ctrl';
         const isGuardCustom = g.authType === 'custom-pin' || editingGuardPinId === g.id;
+        const authCtrl = document.createElement('div');
+        authCtrl.className = 'cfg-ctrl' + (isGuardCustom ? ' cfg-ctrl-custom' : '');
         const authSel = document.createElement('select');
-        if (isGuardCustom) authSel.style.maxWidth = '136px';
         [
           { v: 'master', l: 'Master Password' },
           { v: 'custom-pin', l: g.customOptionLabel },
@@ -8163,13 +8635,14 @@ html.dark .dur-num-wrap:focus-within {
         if (isGuardCustom) {
           const pwWrap = document.createElement('div');
           pwWrap.className = 'pw-box';
-          pwWrap.style.width = '102px';
+          pwWrap.style.width = '112px';
+          pwWrap.style.height = '34px';
           pwWrap.style.flexShrink = '0';
-          pwWrap.style.borderRadius = '8px';
+          pwWrap.style.borderRadius = '12px';
           const pinInp = document.createElement('input');
           pinInp.type = 'password';
           pinInp.placeholder = g.hasPin ? 'New (4+)' : '4+ chars';
-          pinInp.style.padding = '5px 2px 5px 8px';
+          pinInp.style.padding = '5px 2px 5px 10px';
           pinInp.style.fontSize = '12px';
           const eyeBtn = document.createElement('button');
           eyeBtn.type = 'button';
@@ -8187,8 +8660,9 @@ html.dark .dur-num-wrap:focus-within {
           const saveBtn = document.createElement('button');
           saveBtn.type = 'button';
           saveBtn.className = 'btn-primary';
-          saveBtn.style.padding = '5px 10px';
-          saveBtn.style.borderRadius = '8px';
+          saveBtn.style.height = '34px';
+          saveBtn.style.padding = '0 12px';
+          saveBtn.style.borderRadius = '12px';
           saveBtn.style.flexShrink = '0';
           saveBtn.textContent = g.hasPin ? 'Update' : 'Save';
           guardPinHintEl = document.createElement('div');
@@ -8290,6 +8764,13 @@ html.dark .dur-num-wrap:focus-within {
         colorTrigger.type = 'button';
         colorTrigger.className = 'site-color-pill';
         colorTrigger.setAttribute('aria-label', 'Lock screen color for ' + g.title);
+        const colorLeftTxt = document.createElement('span');
+        colorLeftTxt.style.color = 'var(--muted)';
+        colorLeftTxt.textContent = 'Color';
+        const colorRightWrap = document.createElement('span');
+        colorRightWrap.style.display = 'inline-flex';
+        colorRightWrap.style.alignItems = 'center';
+        colorRightWrap.style.gap = '8px';
         const colorDot = document.createElement('span');
         colorDot.style.width = '14px';
         colorDot.style.height = '14px';
@@ -8300,8 +8781,10 @@ html.dark .dur-num-wrap:focus-within {
         const colorHexTxt = document.createElement('span');
         colorHexTxt.style.fontVariantNumeric = 'tabular-nums';
         colorHexTxt.textContent = g.customColor ? g.customColor.toUpperCase() : 'Theme';
-        colorTrigger.appendChild(colorDot);
-        colorTrigger.appendChild(colorHexTxt);
+        colorRightWrap.appendChild(colorDot);
+        colorRightWrap.appendChild(colorHexTxt);
+        colorTrigger.appendChild(colorLeftTxt);
+        colorTrigger.appendChild(colorRightWrap);
 
         createColorPopover({
           triggerEl: colorTrigger,
@@ -8383,6 +8866,83 @@ html.dark .dur-num-wrap:focus-within {
           });
         }
         stack.appendChild(cloakRow);
+
+        // Row 5 (Col 1): Auto-lock on tab switch
+        const hasTabSwitch = g.tabSwitchVal !== undefined && typeof g.setTabSwitch === 'function';
+        const tsRow = document.createElement('div');
+        tsRow.className = 'cfg-row';
+        if (!hasTabSwitch) tsRow.style.opacity = '0.5';
+        const tsLbl = document.createElement('div');
+        tsLbl.className = 'cfg-label';
+        const tsSpan = document.createElement('span');
+        tsSpan.textContent = 'Auto-lock on tab switch';
+        tsLbl.appendChild(tsSpan);
+        if (isGuardFieldDirty(g.id, 'tabSwitch')) tsLbl.appendChild(createEditedTag('Edited'));
+        const tsSel = document.createElement('select');
+        if (!hasTabSwitch) {
+          tsSel.disabled = true;
+          tsSel.style.cursor = 'not-allowed';
+          const opt = document.createElement('option');
+          opt.value = 'off';
+          opt.textContent = 'Not applicable';
+          opt.selected = true;
+          tsSel.appendChild(opt);
+        } else {
+          [
+            { v: 'default', l: (globalTabSwitch ? 'On' : 'Off') + ' (Global)' },
+            { v: 'on', l: 'On' },
+            { v: 'off', l: 'Off' },
+          ].forEach((o) => {
+            const opt = document.createElement('option');
+            opt.value = o.v;
+            opt.textContent = o.l;
+            if (g.tabSwitchVal === o.v) opt.selected = true;
+            tsSel.appendChild(opt);
+          });
+          tsSel.onchange = () => {
+            g.setTabSwitch(tsSel.value);
+            renderGuards();
+            updateSaveBar();
+          };
+        }
+        tsRow.appendChild(tsLbl);
+        tsRow.appendChild(tsSel);
+        if (window.LatchDropdown) {
+          window.LatchDropdown.enhance(tsSel, {
+            variant: 'default',
+            menuAlign: 'right',
+            minMenuWidth: 154,
+          });
+        }
+        stack.appendChild(tsRow);
+
+        // Row 6 (Col 2): Pause tab & audio (not applicable to guards)
+        const mpRow = document.createElement('div');
+        mpRow.className = 'cfg-row';
+        mpRow.style.opacity = '0.5';
+        const mpLbl = document.createElement('div');
+        mpLbl.className = 'cfg-label';
+        const mpSpan = document.createElement('span');
+        mpSpan.textContent = 'Pause tab & audio';
+        mpLbl.appendChild(mpSpan);
+        const mpSel = document.createElement('select');
+        mpSel.disabled = true;
+        mpSel.style.cursor = 'not-allowed';
+        const mpOpt = document.createElement('option');
+        mpOpt.value = 'off';
+        mpOpt.textContent = 'Not applicable';
+        mpOpt.selected = true;
+        mpSel.appendChild(mpOpt);
+        mpRow.appendChild(mpLbl);
+        mpRow.appendChild(mpSel);
+        if (window.LatchDropdown) {
+          window.LatchDropdown.enhance(mpSel, {
+            variant: 'default',
+            menuAlign: 'right',
+            minMenuWidth: 154,
+          });
+        }
+        stack.appendChild(mpRow);
 
         inner.appendChild(stack);
         drawer.appendChild(inner);
@@ -8470,6 +9030,8 @@ html.dark .dur-num-wrap:focus-within {
     }
 
     const globalHide = Boolean(config.settings && (config.settings.stealthCloakGlobal || config.settings.stealthHideDomain));
+    const globalTabSwitch = Boolean(config.settings && config.settings.lockOnTabSwitch);
+    const globalMutePause = Boolean(config.settings && config.settings.muteAndPauseOnLock);
     const savedRulesById = new Map((savedConfig.rules || []).map((sr) => [sr.id, sr]));
 
     filtered.forEach((rule) => {
@@ -8486,6 +9048,8 @@ html.dark .dur-num-wrap:focus-within {
       const effective = LatchCrypto.resolveIdleLimit(rule.inactivityMinutes, config.settings.globalIdleMinutes);
       const idleText = rule.inactivityMinutes === 0 ? 'Global (' + formatIdle(effective) + ')' : formatIdle(rule.inactivityMinutes);
       const effectiveStealth = LatchCrypto.resolveRuleStealth(rule, config.settings);
+      const effectiveTabSwitch = LatchCrypto.resolveRuleTabSwitch(rule, config.settings);
+      const effectiveMutePause = LatchCrypto.resolveRuleMutePause(rule, config.settings);
       const themeAccent = ((config.appearance && config.appearance.accentColor) || '#E07A4B').toUpperCase();
       const cols = rule.useThemeColor
         ? [themeAccent, LatchCrypto.deriveSecondaryColor(themeAccent)]
@@ -8535,6 +9099,8 @@ html.dark .dur-num-wrap:focus-within {
           ? (rule.pinHash ? 'Custom Password' : 'Custom Password (not set)')
           : 'Master') +
         ' · ' + idleText +
+        (effectiveTabSwitch ? ' · Lock on tab switch' : '') +
+        (effectiveMutePause ? ' · Pause & silence' : '') +
         (effectiveStealth ? ' · Title & domain hidden' : '') +
         (excCount > 0 ? ' · ' + excCount + (excCount === 1 ? ' exception' : ' exceptions') : '');
 
@@ -8636,11 +9202,10 @@ html.dark .dur-num-wrap:focus-within {
         authLbl.appendChild(authSpan);
         if (savedRule && isRuleFieldDirty(savedRule, rule, 'auth')) authLbl.appendChild(createEditedTag('Edited'));
 
-        const authCtrl = document.createElement('div');
-        authCtrl.className = 'cfg-ctrl';
         const isRuleCustom = rule.authType === 'custom-pin' || editingPinId === rule.id;
+        const authCtrl = document.createElement('div');
+        authCtrl.className = 'cfg-ctrl' + (isRuleCustom ? ' cfg-ctrl-custom' : '');
         const authSel = document.createElement('select');
-        if (isRuleCustom) authSel.style.maxWidth = '136px';
         [
           { v: 'master', l: 'Master Password' },
           { v: 'custom-pin', l: 'Custom Password' },
@@ -8680,13 +9245,14 @@ html.dark .dur-num-wrap:focus-within {
         if (isRuleCustom) {
           const pwWrap = document.createElement('div');
           pwWrap.className = 'pw-box';
-          pwWrap.style.width = '102px';
+          pwWrap.style.width = '112px';
+          pwWrap.style.height = '34px';
           pwWrap.style.flexShrink = '0';
-          pwWrap.style.borderRadius = '8px';
+          pwWrap.style.borderRadius = '12px';
           const pinInp = document.createElement('input');
           pinInp.type = 'password';
           pinInp.placeholder = rule.pinHash ? 'New (4+)' : '4+ chars';
-          pinInp.style.padding = '5px 2px 5px 8px';
+          pinInp.style.padding = '5px 2px 5px 10px';
           pinInp.style.fontSize = '12px';
           const eyeBtn = document.createElement('button');
           eyeBtn.type = 'button';
@@ -8704,8 +9270,9 @@ html.dark .dur-num-wrap:focus-within {
           const saveBtn = document.createElement('button');
           saveBtn.type = 'button';
           saveBtn.className = 'btn-primary';
-          saveBtn.style.padding = '5px 10px';
-          saveBtn.style.borderRadius = '8px';
+          saveBtn.style.height = '34px';
+          saveBtn.style.padding = '0 12px';
+          saveBtn.style.borderRadius = '12px';
           saveBtn.style.flexShrink = '0';
           saveBtn.textContent = rule.pinHash ? 'Update' : 'Save';
           rulePinHintEl = document.createElement('div');
@@ -8810,6 +9377,13 @@ html.dark .dur-num-wrap:focus-within {
         colorTrigger.type = 'button';
         colorTrigger.className = 'site-color-pill';
         colorTrigger.setAttribute('aria-label', 'Lock screen color for ' + rule.pattern);
+        const colorLeftTxt = document.createElement('span');
+        colorLeftTxt.style.color = 'var(--muted)';
+        colorLeftTxt.textContent = 'Color';
+        const colorRightWrap = document.createElement('span');
+        colorRightWrap.style.display = 'inline-flex';
+        colorRightWrap.style.alignItems = 'center';
+        colorRightWrap.style.gap = '8px';
         const colorDot = document.createElement('span');
         colorDot.style.width = '14px';
         colorDot.style.height = '14px';
@@ -8820,8 +9394,10 @@ html.dark .dur-num-wrap:focus-within {
         const colorHexTxt = document.createElement('span');
         colorHexTxt.style.fontVariantNumeric = 'tabular-nums';
         colorHexTxt.textContent = rule.useThemeColor ? 'Theme' : primarySiteColor;
-        colorTrigger.appendChild(colorDot);
-        colorTrigger.appendChild(colorHexTxt);
+        colorRightWrap.appendChild(colorDot);
+        colorRightWrap.appendChild(colorHexTxt);
+        colorTrigger.appendChild(colorLeftTxt);
+        colorTrigger.appendChild(colorRightWrap);
 
         createColorPopover({
           triggerEl: colorTrigger,
@@ -8898,6 +9474,82 @@ html.dark .dur-num-wrap:focus-within {
           });
         }
         stack.appendChild(cloakRow);
+
+        // Row 5 (Col 1): Auto-lock on tab switch
+        const curTabSwitchMode = normRuleTabSwitch(rule.lockOnTabSwitchMode);
+        const tsRow = document.createElement('div');
+        tsRow.className = 'cfg-row';
+        const tsLbl = document.createElement('div');
+        tsLbl.className = 'cfg-label';
+        const tsSpan = document.createElement('span');
+        tsSpan.textContent = 'Auto-lock on tab switch';
+        tsLbl.appendChild(tsSpan);
+        if (savedRule && isRuleFieldDirty(savedRule, rule, 'tabSwitch')) tsLbl.appendChild(createEditedTag('Edited'));
+        const tsSel = document.createElement('select');
+        [
+          { v: 'default', l: (globalTabSwitch ? 'On' : 'Off') + ' (Global)' },
+          { v: 'on', l: 'On' },
+          { v: 'off', l: 'Off' },
+        ].forEach((o) => {
+          const opt = document.createElement('option');
+          opt.value = o.v;
+          opt.textContent = o.l;
+          if (curTabSwitchMode === o.v) opt.selected = true;
+          tsSel.appendChild(opt);
+        });
+        tsSel.onchange = () => {
+          rule.lockOnTabSwitchMode = tsSel.value;
+          renderRules();
+          updateSaveBar();
+        };
+        tsRow.appendChild(tsLbl);
+        tsRow.appendChild(tsSel);
+        if (window.LatchDropdown) {
+          window.LatchDropdown.enhance(tsSel, {
+            variant: 'default',
+            menuAlign: 'right',
+            minMenuWidth: 154,
+          });
+        }
+        stack.appendChild(tsRow);
+
+        // Row 6 (Col 2): Pause tab & audio
+        const curMutePauseMode = normRuleMutePause(rule.muteAndPauseMode);
+        const mpRow = document.createElement('div');
+        mpRow.className = 'cfg-row';
+        const mpLbl = document.createElement('div');
+        mpLbl.className = 'cfg-label';
+        const mpSpan = document.createElement('span');
+        mpSpan.textContent = 'Pause tab & audio';
+        mpLbl.appendChild(mpSpan);
+        if (savedRule && isRuleFieldDirty(savedRule, rule, 'mutePause')) mpLbl.appendChild(createEditedTag('Edited'));
+        const mpSel = document.createElement('select');
+        [
+          { v: 'default', l: (globalMutePause ? 'On' : 'Off') + ' (Global)' },
+          { v: 'on', l: 'On' },
+          { v: 'off', l: 'Off' },
+        ].forEach((o) => {
+          const opt = document.createElement('option');
+          opt.value = o.v;
+          opt.textContent = o.l;
+          if (curMutePauseMode === o.v) opt.selected = true;
+          mpSel.appendChild(opt);
+        });
+        mpSel.onchange = () => {
+          rule.muteAndPauseMode = mpSel.value;
+          renderRules();
+          updateSaveBar();
+        };
+        mpRow.appendChild(mpLbl);
+        mpRow.appendChild(mpSel);
+        if (window.LatchDropdown) {
+          window.LatchDropdown.enhance(mpSel, {
+            variant: 'default',
+            menuAlign: 'right',
+            minMenuWidth: 154,
+          });
+        }
+        stack.appendChild(mpRow);
 
         inner.appendChild(stack);
         drawer.appendChild(inner);
@@ -8989,7 +9641,8 @@ html.dark .dur-num-wrap:focus-within {
 
   document.getElementById('newRuleAuth').addEventListener('change', (e) => {
     const isCustom = e.target.value === 'custom-pin';
-    document.getElementById('newPinWrap').style.display = isCustom ? 'flex' : 'none';
+    const pinColEl = document.getElementById('newPinCol');
+    if (pinColEl) pinColEl.style.display = isCustom ? 'flex' : 'none';
     const hintEl = document.getElementById('newPinHint');
     if (hintEl && !isCustom) hintEl.style.display = 'none';
     document.getElementById('ruleFormErr').textContent = '';
@@ -9002,7 +9655,7 @@ html.dark .dur-num-wrap:focus-within {
       if (hintEl) {
         if (v.length > 0 && v.length < 4) {
           hintEl.textContent = 'Min 4 chars (' + v.length + '/4)';
-          hintEl.style.display = 'inline';
+          hintEl.style.display = 'block';
         } else {
           hintEl.style.display = 'none';
         }
@@ -9023,10 +9676,14 @@ html.dark .dur-num-wrap:focus-within {
     }));
   }
   document.getElementById('newRuleCloak').addEventListener('change', syncAddRuleDefaultsUi);
+  const newRuleTabSwitchEl = document.getElementById('newRuleTabSwitch');
+  if (newRuleTabSwitchEl) newRuleTabSwitchEl.addEventListener('change', syncAddRuleDefaultsUi);
+  const newRuleMutePauseEl = document.getElementById('newRuleMutePause');
+  if (newRuleMutePauseEl) newRuleMutePauseEl.addEventListener('change', syncAddRuleDefaultsUi);
   if (window.LatchDropdown) {
     window.LatchDropdown.enhance(document.getElementById('newRuleAuth'), {
       variant: 'default',
-      menuAlign: 'left',
+      menuAlign: 'right',
       minMenuWidth: 168,
     });
     window.LatchDropdown.enhance(document.getElementById('newRuleCloak'), {
@@ -9034,6 +9691,20 @@ html.dark .dur-num-wrap:focus-within {
       menuAlign: 'right',
       minMenuWidth: 140,
     });
+    if (newRuleTabSwitchEl) {
+      window.LatchDropdown.enhance(newRuleTabSwitchEl, {
+        variant: 'default',
+        menuAlign: 'right',
+        minMenuWidth: 148,
+      });
+    }
+    if (newRuleMutePauseEl) {
+      window.LatchDropdown.enhance(newRuleMutePauseEl, {
+        variant: 'default',
+        menuAlign: 'right',
+        minMenuWidth: 148,
+      });
+    }
   }
 
   document.getElementById('rulesSearch').addEventListener('input', (e) => {
@@ -9094,6 +9765,8 @@ html.dark .dur-num-wrap:focus-within {
     const inactivityMinutes = newRuleIdleValue;
     const stealthMode = document.getElementById('newRuleCloak').value || 'default';
     const stealthCloak = stealthMode === 'hide';
+    const lockOnTabSwitchMode = (document.getElementById('newRuleTabSwitch') && document.getElementById('newRuleTabSwitch').value) || 'default';
+    const muteAndPauseMode = (document.getElementById('newRuleMutePause') && document.getElementById('newRuleMutePause').value) || 'default';
     if (!pattern) {
       errEl.textContent = 'Enter a valid domain or URL pattern.';
       return;
@@ -9134,6 +9807,8 @@ html.dark .dur-num-wrap:focus-within {
         useThemeColor: newRuleColorMode === 'theme',
         stealthMode,
         stealthCloak,
+        lockOnTabSwitchMode,
+        muteAndPauseMode,
         exceptions: [],
         createdAt: Date.now(),
       });
@@ -9496,6 +10171,7 @@ html.dark .dur-num-wrap:focus-within {
   });
   if (idleMount) idleMount.appendChild(idleCtrl);
   const lockNewTabsCheck = document.getElementById('lockNewTabsCheck');
+  const lockOnTabSwitchCheck = document.getElementById('lockOnTabSwitchCheck');
   const screenLockCheck = document.getElementById('screenLockCheck');
   const profileStartupCheck = document.getElementById('profileStartupCheck');
   const lockSettingsCheck = document.getElementById('lockSettingsCheck');
@@ -9506,6 +10182,7 @@ html.dark .dur-num-wrap:focus-within {
   const syncSecurityControls = () => {
     idleCtrl.setValue(config.settings.globalIdleMinutes);
     if (lockNewTabsCheck) lockNewTabsCheck.checked = Boolean(config.settings.lockNewTabsForRules);
+    if (lockOnTabSwitchCheck) lockOnTabSwitchCheck.checked = Boolean(config.settings.lockOnTabSwitch);
     screenLockCheck.checked = config.settings.lockOnScreenLock !== false;
     if (profileStartupCheck) profileStartupCheck.checked = Boolean(config.settings.lockProfileOnStartup);
     lockSettingsCheck.checked = Boolean(config.settings.lockSettingsWithMaster);
@@ -9517,6 +10194,15 @@ html.dark .dur-num-wrap:focus-within {
   if (lockNewTabsCheck) {
     lockNewTabsCheck.addEventListener('change', () => {
       config.settings.lockNewTabsForRules = lockNewTabsCheck.checked;
+      updateSaveBar();
+    });
+  }
+  if (lockOnTabSwitchCheck) {
+    lockOnTabSwitchCheck.addEventListener('change', () => {
+      config.settings.lockOnTabSwitch = lockOnTabSwitchCheck.checked;
+      syncAddRuleDefaultsUi();
+      renderGuards();
+      renderRules();
       updateSaveBar();
     });
   }
@@ -9546,6 +10232,8 @@ html.dark .dur-num-wrap:focus-within {
   });
   muteCheck.addEventListener('change', () => {
     config.settings.muteAndPauseOnLock = muteCheck.checked;
+    syncAddRuleDefaultsUi();
+    renderRules();
     updateSaveBar();
   });
   cloakGlobalCheck.addEventListener('change', () => {
@@ -9709,6 +10397,7 @@ html.dark .dur-num-wrap:focus-within {
         appearance: {
           theme: nextApp.theme === 'light' ? 'light' : 'dark',
           darkBgColor: LatchCrypto.resolveDarkBgPalette(nextApp.darkBgColor).bg,
+          lightBgColor: LatchCrypto.resolveLightBgPalette(nextApp.lightBgColor).bg,
           glowIntensity: nextApp.glowIntensity === 'soft' ? 'soft' : 'vivid',
           animateGlow: nextApp.animateGlow !== false,
           accentColor: typeof nextApp.accentColor === 'string' && nextApp.accentColor.startsWith('#') ? nextApp.accentColor : '#E07A4B',
@@ -9734,12 +10423,21 @@ html.dark .dur-num-wrap:focus-within {
               ? r.stealthMode
               : (r.stealthCloak ? 'hide' : 'default'),
             stealthCloak: r.stealthMode === 'hide' || (!r.stealthMode && Boolean(r.stealthCloak)),
+            lockOnTabSwitchMode:
+              r.lockOnTabSwitchMode === 'on' || r.lockOnTabSwitchMode === 'off' || r.lockOnTabSwitchMode === 'default'
+                ? r.lockOnTabSwitchMode
+                : 'default',
+            muteAndPauseMode:
+              r.muteAndPauseMode === 'on' || r.muteAndPauseMode === 'off' || r.muteAndPauseMode === 'default'
+                ? r.muteAndPauseMode
+                : 'default',
           })),
         settings: {
           ...defaults.settings,
           ...rawCfg.settings,
           globalIdleMinutes: typeof rawCfg.settings.globalIdleMinutes === 'number' ? rawCfg.settings.globalIdleMinutes : defaults.settings.globalIdleMinutes,
           lockNewTabsForRules: Boolean(rawCfg.settings.lockNewTabsForRules),
+          lockOnTabSwitch: Boolean(rawCfg.settings.lockOnTabSwitch),
           lockProfileOnStartup: Boolean(rawCfg.settings.lockProfileOnStartup),
           profileLockColor: typeof rawCfg.settings.profileLockColor === 'string' && rawCfg.settings.profileLockColor.startsWith('#') ? rawCfg.settings.profileLockColor : null,
           lockOnStartup: true,
@@ -9753,6 +10451,12 @@ html.dark .dur-num-wrap:focus-within {
             rawCfg.settings.settingsLockStealthMode === 'default'
               ? rawCfg.settings.settingsLockStealthMode
               : 'default',
+          settingsLockOnTabSwitchMode:
+            rawCfg.settings.settingsLockOnTabSwitchMode === 'on' ||
+            rawCfg.settings.settingsLockOnTabSwitchMode === 'off' ||
+            rawCfg.settings.settingsLockOnTabSwitchMode === 'default'
+              ? rawCfg.settings.settingsLockOnTabSwitchMode
+              : 'default',
           guardExtensionsPage: Boolean(rawCfg.settings.guardExtensionsPage),
           extensionsGuardColor: typeof rawCfg.settings.extensionsGuardColor === 'string' && rawCfg.settings.extensionsGuardColor.startsWith('#') ? rawCfg.settings.extensionsGuardColor : null,
           extensionsGuardIdleMinutes: typeof rawCfg.settings.extensionsGuardIdleMinutes === 'number' ? rawCfg.settings.extensionsGuardIdleMinutes : 0,
@@ -9761,6 +10465,12 @@ html.dark .dur-num-wrap:focus-within {
             rawCfg.settings.extensionsGuardStealthMode === 'show' ||
             rawCfg.settings.extensionsGuardStealthMode === 'default'
               ? rawCfg.settings.extensionsGuardStealthMode
+              : 'default',
+          extensionsGuardOnTabSwitchMode:
+            rawCfg.settings.extensionsGuardOnTabSwitchMode === 'on' ||
+            rawCfg.settings.extensionsGuardOnTabSwitchMode === 'off' ||
+            rawCfg.settings.extensionsGuardOnTabSwitchMode === 'default'
+              ? rawCfg.settings.extensionsGuardOnTabSwitchMode
               : 'default',
           muteAndPauseOnLock: Boolean(rawCfg.settings.muteAndPauseOnLock),
           stealthCloakGlobal: discreet,
@@ -9782,6 +10492,7 @@ html.dark .dur-num-wrap:focus-within {
       animateGlowCheck.checked = config.appearance.animateGlow !== false;
       lockClockCheck.checked = Boolean(config.appearance.showLockClock);
       syncScaleUi();
+      renderBgSwatches();
       applyAppearancePreview();
       applyThemeAndAccent(true);
       syncNewRuleColorBtn();
@@ -9835,21 +10546,31 @@ html.dark .dur-num-wrap:focus-within {
     });
   }
 
-  // Theme Section: Dark Background Swatches + Accent Swatches + Custom Color Studio
+  // Theme Section: Theme-Aware Background Swatches + Accent Swatches + Custom Color Studio
   const darkBgSwatchesWrap = document.getElementById('darkBgSwatches');
-  if (darkBgSwatchesWrap) {
-    LatchCrypto.DARK_BG_PRESETS.forEach((p) => {
+  const renderBgSwatches = () => {
+    if (!darkBgSwatchesWrap) return;
+    darkBgSwatchesWrap.innerHTML = '';
+    const isDarkActive = config.appearance && config.appearance.theme === 'dark';
+    const presets = isDarkActive ? LatchCrypto.DARK_BG_PRESETS : LatchCrypto.LIGHT_BG_PRESETS;
+    const activeBgHex = getActiveBgPalette().bg.toUpperCase();
+    presets.forEach((p) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'swatch bg-swatch';
+      b.className = 'swatch bg-swatch' + (p.bg.toUpperCase() === activeBgHex ? ' active' : '');
       b.dataset.hex = p.bg;
       b.style.backgroundColor = p.bg;
-      b.style.border = '1px solid rgba(255, 255, 255, 0.22)';
-      b.setAttribute('title', p.bg);
-      b.setAttribute('aria-label', 'Select ' + p.bg + ' background');
+      b.style.border = isDarkActive ? '1px solid rgba(255, 255, 255, 0.22)' : '1px solid rgba(24, 25, 28, 0.2)';
+      b.setAttribute('title', p.name + ' · ' + p.bg);
+      b.setAttribute('aria-label', 'Select ' + p.name + ' (' + p.bg + ') background');
       b.onclick = () => {
-        config.appearance.theme = 'dark';
-        config.appearance.darkBgColor = p.bg;
+        if (isDarkActive) {
+          config.appearance.theme = 'dark';
+          config.appearance.darkBgColor = p.bg;
+        } else {
+          config.appearance.theme = 'light';
+          config.appearance.lightBgColor = p.bg;
+        }
         applyThemeAndAccent(true);
         applyAppearancePreview();
         renderLayouts();
@@ -9857,7 +10578,8 @@ html.dark .dur-num-wrap:focus-within {
       };
       darkBgSwatchesWrap.appendChild(b);
     });
-  }
+  };
+  renderBgSwatches();
 
   const darkBgPickerTrigger = document.getElementById('darkBgPickerTrigger');
   const darkBgPopover = document.getElementById('darkBgPopover');
@@ -9886,8 +10608,17 @@ html.dark .dur-num-wrap:focus-within {
     });
 
     const updateDarkBgFromHsv = (nextHex, liveOnly = false) => {
-      config.appearance.theme = 'dark';
-      config.appearance.darkBgColor = nextHex;
+      const prevTheme = config.appearance.theme;
+      if (LatchCrypto.isLightHexColor(nextHex)) {
+        config.appearance.theme = 'light';
+        config.appearance.lightBgColor = nextHex;
+      } else {
+        config.appearance.theme = 'dark';
+        config.appearance.darkBgColor = nextHex;
+      }
+      if (prevTheme !== config.appearance.theme) {
+        renderBgSwatches();
+      }
       applyThemeAndAccent(false);
       applyAppearancePreview();
       renderLayouts();
@@ -10033,8 +10764,10 @@ html.dark .dur-num-wrap:focus-within {
   document.querySelectorAll('.theme-opt').forEach((btn) => {
     btn.addEventListener('click', () => {
       config.appearance.theme = btn.dataset.theme;
-      applyThemeAndAccent(false);
+      renderBgSwatches();
+      applyThemeAndAccent(true);
       applyAppearancePreview();
+      renderLayouts();
       refreshLivePreview();
     });
   });
@@ -10524,6 +11257,7 @@ html.dark .dur-num-wrap:focus-within {
     animateGlowCheck.checked = config.appearance.animateGlow !== false;
     lockClockCheck.checked = Boolean(config.appearance.showLockClock);
     syncScaleUi();
+    renderBgSwatches();
     applyAppearancePreview();
     applyThemeAndAccent(true);
     syncNewRuleColorBtn();
@@ -10550,6 +11284,7 @@ html.dark .dur-num-wrap:focus-within {
   window.addEventListener('scroll', touchActivity, { passive: true });
   window.addEventListener('wheel', touchActivity, { passive: true });
 
+  renderBgSwatches();
   applyAppearancePreview();
   applyThemeAndAccent(true);
   syncAddRuleDefaultsUi();
@@ -10641,12 +11376,15 @@ html.dark .dur-num-wrap:focus-within {
 
 export async function generateExtensionZipBlob(state: LatchState): Promise<Blob> {
   const textFiles = buildExtensionTextFiles(state);
-  const iconAccent = state.appearance.accentColor || '#E07A4B';
+  const prefersDark =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : state.appearance.theme === 'dark';
   const [icon16, icon32, icon48, icon128] = await Promise.all([
-    createExtensionIconPng(16, iconAccent),
-    createExtensionIconPng(32, iconAccent),
-    createExtensionIconPng(48, iconAccent),
-    createExtensionIconPng(128, iconAccent),
+    createExtensionIconPng(16, prefersDark),
+    createExtensionIconPng(32, prefersDark),
+    createExtensionIconPng(48, prefersDark),
+    createExtensionIconPng(128, prefersDark),
   ]);
 
   const entries: ZipFileEntry[] = [

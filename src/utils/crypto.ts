@@ -383,6 +383,56 @@ export const DARK_BG_PRESETS: DarkBgPreset[] = [
   { id: 'plum', name: 'Plum Slate', bg: '#18141F', surface: '#231E2D', surface2: '#2E283B' },
 ];
 
+export const LIGHT_BG_PRESETS: DarkBgPreset[] = [
+  { id: 'paper', name: 'Warm Paper', bg: '#F3F1EC', surface: '#FFFFFF', surface2: '#ECE9E2' },
+  { id: 'snow', name: 'Crisp Snow', bg: '#F8F9FB', surface: '#FFFFFF', surface2: '#EEF0F4' },
+  { id: 'mist', name: 'Cool Mist', bg: '#EDF2F7', surface: '#F9FBFD', surface2: '#E3EAF2' },
+  { id: 'sage', name: 'Sage Paper', bg: '#EFF4EF', surface: '#FAFDF9', surface2: '#E3EBE3' },
+  { id: 'linen', name: 'Sand Linen', bg: '#F6EFE6', surface: '#FFFBF5', surface2: '#EBE1D4' },
+  { id: 'lavender', name: 'Lavender Fog', bg: '#F2EFF7', surface: '#FCF9FF', surface2: '#E6E1F0' },
+];
+
+export function isLightHexColor(hex?: string | null): boolean {
+  const raw = (hex || '').trim().toUpperCase();
+  const normalized = raw.startsWith('#') ? raw : /^[0-9A-F]{6}$/.test(raw) ? `#${raw}` : '';
+  if (!/^#[0-9A-F]{6}$/.test(normalized)) return false;
+  const clean = normalized.slice(1);
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.52;
+}
+
+export function resolveLightBgPalette(hex?: string | null): DarkBgPreset {
+  const raw = (hex || '').trim().toUpperCase();
+  const normalized = raw.startsWith('#') ? raw : /^[0-9A-F]{6}$/.test(raw) ? `#${raw}` : '';
+  if (!/^#[0-9A-F]{6}$/.test(normalized) || !isLightHexColor(normalized)) {
+    return LIGHT_BG_PRESETS[0];
+  }
+  const preset = LIGHT_BG_PRESETS.find((p) => p.bg.toUpperCase() === normalized);
+  if (preset) return preset;
+
+  const clean = normalized.slice(1);
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+  const surface = (
+    luminance > 0.94 ? '#FFFFFF' : mixHex(normalized, '#FFFFFF', 0.58)
+  ).toUpperCase();
+  const surface2 = mixHex(normalized, '#000000', 0.055).toUpperCase();
+
+  return {
+    id: 'custom',
+    name: normalized,
+    bg: normalized,
+    surface,
+    surface2,
+  };
+}
+
 export function resolveDarkBgPalette(hex?: string | null): DarkBgPreset {
   const raw = (hex || '').trim().toUpperCase();
   const normalized = raw.startsWith('#') ? raw : /^[0-9A-F]{6}$/.test(raw) ? `#${raw}` : '';
@@ -492,6 +542,44 @@ export function resolveRuleStealth(
   if (rule.stealthMode === 'show') return false;
   if (rule.stealthMode === 'default') return globalHidden;
   return Boolean(rule.stealthCloak || globalHidden);
+}
+
+export function resolveRuleTabSwitch(
+  ruleOrMode:
+    | { lockOnTabSwitchMode?: 'default' | 'on' | 'off' }
+    | 'default'
+    | 'on'
+    | 'off'
+    | null
+    | undefined,
+  settings: { lockOnTabSwitch?: boolean } | null | undefined
+): boolean {
+  const mode =
+    typeof ruleOrMode === 'string'
+      ? ruleOrMode
+      : ruleOrMode?.lockOnTabSwitchMode;
+  if (mode === 'on') return true;
+  if (mode === 'off') return false;
+  return Boolean(settings?.lockOnTabSwitch);
+}
+
+export function resolveRuleMutePause(
+  ruleOrMode:
+    | { muteAndPauseMode?: 'default' | 'on' | 'off' }
+    | 'default'
+    | 'on'
+    | 'off'
+    | null
+    | undefined,
+  settings: { muteAndPauseOnLock?: boolean } | null | undefined
+): boolean {
+  const mode =
+    typeof ruleOrMode === 'string'
+      ? ruleOrMode
+      : ruleOrMode?.muteAndPauseMode;
+  if (mode === 'on') return true;
+  if (mode === 'off') return false;
+  return Boolean(settings?.muteAndPauseOnLock);
 }
 
 export function getEffectiveRuleGrantKey(

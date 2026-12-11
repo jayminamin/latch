@@ -386,6 +386,28 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
         <div className="px-5 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-medium">
+              Auto-lock tab when switching away
+            </span>
+            {globalBadge}
+            {isSecurityFieldEdited(savedAuth, savedSettings, auth, settings, 'lockOnTabSwitch') && (
+              <EditedTag />
+            )}
+          </div>
+          <HoverTip
+            tip="Global default: immediately locks an unlocked protected tab or guard page when you switch to another tab unless overridden per rule."
+            align="right"
+          >
+            <ToggleSwitch
+              checked={Boolean(settings.lockOnTabSwitch)}
+              onChange={(v) => onUpdateSettings({ lockOnTabSwitch: v })}
+              ariaLabel="Global default auto-lock tab when switching away"
+            />
+          </HoverTip>
+        </div>
+
+        <div className="px-5 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sm font-medium">
               Auto-lock on OS sleep / screen lock
             </span>
             {isSecurityFieldEdited(savedAuth, savedSettings, auth, settings, 'lockOnScreenLock') && (
@@ -468,20 +490,20 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
         <div className="px-5 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-medium">
-              Password-protect Chrome&rsquo;s Extensions page
+              Password-protect browser&rsquo;s Extensions page
             </span>
             {isSecurityFieldEdited(savedAuth, savedSettings, auth, settings, 'guardExtensionsPage') && (
               <EditedTag />
             )}
           </div>
           <HoverTip
-            tip="Redirects chrome://extensions to your lock screen to stop casual removal."
+            tip="Redirects your browser’s Extensions page to your lock screen to stop casual removal."
             align="right"
           >
             <ToggleSwitch
               checked={settings.guardExtensionsPage}
               onChange={(v) => onUpdateSettings({ guardExtensionsPage: v })}
-              ariaLabel="Password-protect Chrome Extensions page"
+              ariaLabel="Password-protect browser's Extensions page"
             />
           </HoverTip>
         </div>
@@ -498,18 +520,19 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
             <span className="text-sm font-medium">
               Pause tab activity &amp; silence audio when locked
             </span>
+            {globalBadge}
             {isSecurityFieldEdited(savedAuth, savedSettings, auth, settings, 'muteAndPauseOnLock') && (
               <EditedTag />
             )}
           </div>
           <HoverTip
-            tip="Halts active page scripts, timers, background operations, and tab audio when a page is locked."
+            tip="Global default: halts active page scripts, timers, background operations, and tab audio when a tab locks unless overridden per rule."
             align="right"
           >
             <ToggleSwitch
               checked={settings.muteAndPauseOnLock}
               onChange={(v) => onUpdateSettings({ muteAndPauseOnLock: v })}
-              ariaLabel="Pause tab activity and silence audio when locked"
+              ariaLabel="Global default pause tab activity and silence audio when locked"
             />
           </HoverTip>
         </div>

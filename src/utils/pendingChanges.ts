@@ -2,7 +2,9 @@ import {
   AppearanceConfig,
   AuthConfig,
   LatchState,
+  RuleMutePauseMode,
   RuleStealthMode,
+  RuleTabSwitchMode,
   SecuritySettings,
   SiteRule,
 } from '../types/latch';
@@ -20,17 +22,20 @@ export interface PendingChangeItem {
 }
 
 export type GuardId = 'profile' | 'settings' | 'extensions';
-export type GuardField = 'enabled' | 'auth' | 'idle' | 'color' | 'stealth';
+export type GuardField = 'enabled' | 'auth' | 'idle' | 'color' | 'stealth' | 'tabSwitch';
 export type RuleField =
   | 'enabled'
   | 'auth'
   | 'idle'
   | 'color'
   | 'stealth'
+  | 'tabSwitch'
+  | 'mutePause'
   | 'exceptions';
 export type AppearanceField =
   | 'theme'
   | 'darkBgColor'
+  | 'lightBgColor'
   | 'accentColor'
   | 'useAccentOnly'
   | 'glowIntensity'
@@ -43,6 +48,7 @@ export type AppearanceField =
 export type SecurityField =
   | 'globalIdleMinutes'
   | 'lockNewTabsForRules'
+  | 'lockOnTabSwitch'
   | 'lockOnScreenLock'
   | 'lockProfileOnStartup'
   | 'lockSettingsWithMaster'
@@ -58,6 +64,16 @@ export function normalizeStealthMode(
 ): RuleStealthMode {
   if (mode === 'default' || mode === 'hide' || mode === 'show') return mode;
   return legacyCloak ? 'hide' : 'default';
+}
+
+export function normalizeTabSwitchMode(mode?: RuleTabSwitchMode): RuleTabSwitchMode {
+  if (mode === 'default' || mode === 'on' || mode === 'off') return mode;
+  return 'default';
+}
+
+export function normalizeMutePauseMode(mode?: RuleMutePauseMode): RuleMutePauseMode {
+  if (mode === 'default' || mode === 'on' || mode === 'off') return mode;
+  return 'default';
 }
 
 function normHex(hex?: string | null): string {
@@ -94,6 +110,16 @@ export function isRuleFieldEdited(
         normalizeStealthMode(saved.stealthMode, saved.stealthCloak) !==
         normalizeStealthMode(draft.stealthMode, draft.stealthCloak)
       );
+    case 'tabSwitch':
+      return (
+        normalizeTabSwitchMode(saved.lockOnTabSwitchMode) !==
+        normalizeTabSwitchMode(draft.lockOnTabSwitchMode)
+      );
+    case 'mutePause':
+      return (
+        normalizeMutePauseMode(saved.muteAndPauseMode) !==
+        normalizeMutePauseMode(draft.muteAndPauseMode)
+      );
     case 'exceptions':
       return (
         JSON.stringify(saved.exceptions || []) !==
@@ -113,6 +139,8 @@ export function isRuleEdited(
     isRuleFieldEdited(saved, draft, 'idle') ||
     isRuleFieldEdited(saved, draft, 'color') ||
     isRuleFieldEdited(saved, draft, 'stealth') ||
+    isRuleFieldEdited(saved, draft, 'tabSwitch') ||
+    isRuleFieldEdited(saved, draft, 'mutePause') ||
     isRuleFieldEdited(saved, draft, 'exceptions')
   );
 }
@@ -190,6 +218,11 @@ export function isGuardFieldEdited(
           normalizeStealthMode(savedSettings.settingsLockStealthMode) !==
           normalizeStealthMode(draftSettings.settingsLockStealthMode)
         );
+      case 'tabSwitch':
+        return (
+          normalizeTabSwitchMode(savedSettings.settingsLockOnTabSwitchMode) !==
+          normalizeTabSwitchMode(draftSettings.settingsLockOnTabSwitchMode)
+        );
     }
   }
   switch (field) {
@@ -226,6 +259,11 @@ export function isGuardFieldEdited(
         normalizeStealthMode(savedSettings.extensionsGuardStealthMode) !==
         normalizeStealthMode(draftSettings.extensionsGuardStealthMode)
       );
+    case 'tabSwitch':
+      return (
+        normalizeTabSwitchMode(savedSettings.extensionsGuardOnTabSwitchMode) !==
+        normalizeTabSwitchMode(draftSettings.extensionsGuardOnTabSwitchMode)
+      );
   }
 }
 
@@ -241,7 +279,8 @@ export function isGuardEdited(
     isGuardFieldEdited(savedAuth, savedSettings, draftAuth, draftSettings, guardId, 'auth') ||
     isGuardFieldEdited(savedAuth, savedSettings, draftAuth, draftSettings, guardId, 'idle') ||
     isGuardFieldEdited(savedAuth, savedSettings, draftAuth, draftSettings, guardId, 'color') ||
-    isGuardFieldEdited(savedAuth, savedSettings, draftAuth, draftSettings, guardId, 'stealth')
+    isGuardFieldEdited(savedAuth, savedSettings, draftAuth, draftSettings, guardId, 'stealth') ||
+    isGuardFieldEdited(savedAuth, savedSettings, draftAuth, draftSettings, guardId, 'tabSwitch')
   );
 }
 
@@ -256,6 +295,8 @@ export function isAppearanceFieldEdited(
       return saved.theme !== draft.theme;
     case 'darkBgColor':
       return normHex(saved.darkBgColor || '#18191C') !== normHex(draft.darkBgColor || '#18191C');
+    case 'lightBgColor':
+      return normHex(saved.lightBgColor || '#F3F1EC') !== normHex(draft.lightBgColor || '#F3F1EC');
     case 'accentColor':
       return normHex(saved.accentColor) !== normHex(draft.accentColor);
     case 'useAccentOnly':
@@ -290,6 +331,8 @@ export function isSecurityFieldEdited(
       return savedSettings.globalIdleMinutes !== draftSettings.globalIdleMinutes;
     case 'lockNewTabsForRules':
       return Boolean(savedSettings.lockNewTabsForRules) !== Boolean(draftSettings.lockNewTabsForRules);
+    case 'lockOnTabSwitch':
+      return Boolean(savedSettings.lockOnTabSwitch) !== Boolean(draftSettings.lockOnTabSwitch);
     case 'lockOnScreenLock':
       return (savedSettings.lockOnScreenLock !== false) !== (draftSettings.lockOnScreenLock !== false);
     case 'lockProfileOnStartup':
@@ -352,6 +395,8 @@ export function summarizePendingChanges(
     if (isRuleFieldEdited(prev, rule, 'idle')) parts.push('Auto-lock');
     if (isRuleFieldEdited(prev, rule, 'color')) parts.push('Color');
     if (isRuleFieldEdited(prev, rule, 'stealth')) parts.push('Hide title');
+    if (isRuleFieldEdited(prev, rule, 'tabSwitch')) parts.push('Auto-lock on tab switch');
+    if (isRuleFieldEdited(prev, rule, 'mutePause')) parts.push('Pause & silence');
     if (isRuleFieldEdited(prev, rule, 'exceptions')) parts.push('Exceptions');
     if (parts.length > 0) {
       items.push({
@@ -393,6 +438,7 @@ export function summarizePendingChanges(
     if (isGuardFieldEdited(saved.auth, saved.settings, draft.auth, draft.settings, g.id, 'idle')) parts.push('Auto-lock');
     if (isGuardFieldEdited(saved.auth, saved.settings, draft.auth, draft.settings, g.id, 'color')) parts.push('Color');
     if (isGuardFieldEdited(saved.auth, saved.settings, draft.auth, draft.settings, g.id, 'stealth')) parts.push('Hide title');
+    if (isGuardFieldEdited(saved.auth, saved.settings, draft.auth, draft.settings, g.id, 'tabSwitch')) parts.push('Auto-lock on tab switch');
     if (parts.length > 0) {
       items.push({
         id: `guard-${g.id}`,
@@ -417,6 +463,14 @@ export function summarizePendingChanges(
       section: 'Security',
       label: 'Lock newly opened tabs',
       detail: draft.settings.lockNewTabsForRules ? 'On' : 'Off',
+    });
+  }
+  if (isSecurityFieldEdited(saved.auth, saved.settings, draft.auth, draft.settings, 'lockOnTabSwitch')) {
+    items.push({
+      id: 'sec-tab-switch',
+      section: 'Security',
+      label: 'Auto-lock tab when switching away',
+      detail: draft.settings.lockOnTabSwitch ? 'On' : 'Off',
     });
   }
   if (isSecurityFieldEdited(saved.auth, saved.settings, draft.auth, draft.settings, 'lockOnScreenLock')) {
@@ -471,8 +525,16 @@ export function summarizePendingChanges(
     items.push({
       id: 'app-dark-bg',
       section: 'Theme',
-      label: 'Background Color',
+      label: 'Background Color (Dark)',
       detail: (draft.appearance.darkBgColor || '#18191C').toUpperCase(),
+    });
+  }
+  if (isAppearanceFieldEdited(saved.appearance, draft.appearance, 'lightBgColor')) {
+    items.push({
+      id: 'app-light-bg',
+      section: 'Theme',
+      label: 'Background Color (Light)',
+      detail: (draft.appearance.lightBgColor || '#F3F1EC').toUpperCase(),
     });
   }
   if (isAppearanceFieldEdited(saved.appearance, draft.appearance, 'accentColor')) {

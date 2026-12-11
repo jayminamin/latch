@@ -16,6 +16,7 @@ interface ThematicColorPickerProps {
   isThemeSelected?: boolean;
   themeLabel?: string;
   onSelectThemeColor?: () => void;
+  buttonClassName?: string;
 }
 
 function hexToHsv(hex: string): { h: number; s: number; v: number } {
@@ -87,6 +88,7 @@ export const ThematicColorPicker: React.FC<ThematicColorPickerProps> = ({
   isThemeSelected = false,
   themeLabel = 'Use Theme Color',
   onSelectThemeColor,
+  buttonClassName = '',
 }) => {
   const [open, setOpen] = useState(false);
   const [hsv, setHsv] = useState(() => hexToHsv(color));
@@ -240,19 +242,21 @@ export const ThematicColorPicker: React.FC<ThematicColorPickerProps> = ({
           onClick={handleToggle}
           aria-label={resolvedAriaLabel}
           aria-expanded={open}
-          className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+          className={`inline-flex items-center gap-2 rounded-xl border px-3 h-[34px] text-xs font-medium cursor-pointer transition-colors ${
             open
               ? 'border-[var(--latch-accent)] bg-[var(--latch-surface)]'
               : 'border-[var(--latch-border)]/70 bg-[var(--latch-surface)] hover:bg-[var(--latch-surface)]/80'
-          }`}
+          } ${buttonClassName}`}
         >
           <span className="text-[var(--latch-muted)]">Color</span>
-          <span
-            className="w-3.5 h-3.5 rounded-full border border-[var(--latch-border)] shrink-0"
-            style={{ backgroundColor: isThemeSelected && themeColor ? themeColor : color }}
-          />
-          <span className="tabular-nums text-[var(--latch-text)]">
-            {isAuto ? autoLabel : isThemeSelected ? 'Theme' : color.toUpperCase()}
+          <span className="inline-flex items-center gap-2">
+            <span
+              className="w-3.5 h-3.5 rounded-full border border-[var(--latch-border)] shrink-0"
+              style={{ backgroundColor: isThemeSelected && themeColor ? themeColor : color }}
+            />
+            <span className="tabular-nums text-[var(--latch-text)]">
+              {isAuto ? autoLabel : isThemeSelected ? 'Theme' : color.toUpperCase()}
+            </span>
           </span>
         </button>
       ) : (

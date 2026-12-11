@@ -16,7 +16,9 @@ import {
 import {
   AuthConfig,
   RuleAuthType,
+  RuleMutePauseMode,
   RuleStealthMode,
+  RuleTabSwitchMode,
   SecuritySettings,
   SiteRule,
 } from '../types/latch';
@@ -30,7 +32,9 @@ import {
   normalizeRulePattern,
   resolveAutoSiteColors,
   resolveEffectiveIdleMinutes,
+  resolveRuleMutePause,
   resolveRuleStealth,
+  resolveRuleTabSwitch,
 } from '../utils/crypto';
 import {
   isGuardEdited,
@@ -99,6 +103,8 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
   const [showPin, setShowPin] = useState(false);
   const [idleMinutes, setIdleMinutes] = useState(0);
   const [stealthMode, setStealthMode] = useState<RuleStealthMode>('default');
+  const [tabSwitchMode, setTabSwitchMode] = useState<RuleTabSwitchMode>('default');
+  const [mutePauseMode, setMutePauseMode] = useState<RuleMutePauseMode>('default');
   const [addOptionsOpen, setAddOptionsOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -153,12 +159,38 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
   const globalIdleMinutes = settings.globalIdleMinutes;
   const globalStealth = Boolean(settings.stealthCloakGlobal || settings.stealthHideDomain);
   const globalStealthLabel = globalStealth ? 'Hidden' : 'Off';
+  const globalTabSwitch = Boolean(settings.lockOnTabSwitch);
+  const globalTabSwitchLabel = globalTabSwitch ? 'On' : 'Off';
+  const globalMutePause = Boolean(settings.muteAndPauseOnLock);
+  const globalMutePauseLabel = globalMutePause ? 'On' : 'Off';
 
   const getRuleStealthSelectValue = (rule: SiteRule): RuleStealthMode => {
     if (rule.stealthMode === 'default' || rule.stealthMode === 'hide' || rule.stealthMode === 'show') {
       return rule.stealthMode;
     }
     return rule.stealthCloak ? 'hide' : 'default';
+  };
+
+  const getRuleTabSwitchSelectValue = (rule: SiteRule): RuleTabSwitchMode => {
+    if (
+      rule.lockOnTabSwitchMode === 'default' ||
+      rule.lockOnTabSwitchMode === 'on' ||
+      rule.lockOnTabSwitchMode === 'off'
+    ) {
+      return rule.lockOnTabSwitchMode;
+    }
+    return 'default';
+  };
+
+  const getRuleMutePauseSelectValue = (rule: SiteRule): RuleMutePauseMode => {
+    if (
+      rule.muteAndPauseMode === 'default' ||
+      rule.muteAndPauseMode === 'on' ||
+      rule.muteAndPauseMode === 'off'
+    ) {
+      return rule.muteAndPauseMode;
+    }
+    return 'default';
   };
 
   const handleGuardAuthChange = (guardId: GuardId, nextType: RuleAuthType) => {
@@ -273,6 +305,8 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
         useThemeColor: newRuleColorMode === 'theme',
         stealthCloak: stealthMode === 'hide',
         stealthMode,
+        lockOnTabSwitchMode: tabSwitchMode,
+        muteAndPauseMode: mutePauseMode,
         exceptions: [],
         createdAt: Date.now(),
       });
@@ -364,6 +398,12 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
       : 'default';
   const settingsEffectiveStealth =
     settingsStealthMode === 'hide' ? true : settingsStealthMode === 'show' ? false : globalStealth;
+  const settingsTabSwitchMode: RuleTabSwitchMode =
+    settings.settingsLockOnTabSwitchMode === 'on' ||
+    settings.settingsLockOnTabSwitchMode === 'off'
+      ? settings.settingsLockOnTabSwitchMode
+      : 'default';
+  const settingsEffectiveTabSwitch = resolveRuleTabSwitch(settingsTabSwitchMode, settings);
 
   const extAuthType: RuleAuthType =
     auth.extensionsGuardAuthType === 'custom-pin' ? 'custom-pin' : 'master';
@@ -376,6 +416,12 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
       : 'default';
   const extEffectiveStealth =
     extStealthMode === 'hide' ? true : extStealthMode === 'show' ? false : globalStealth;
+  const extTabSwitchMode: RuleTabSwitchMode =
+    settings.extensionsGuardOnTabSwitchMode === 'on' ||
+    settings.extensionsGuardOnTabSwitchMode === 'off'
+      ? settings.extensionsGuardOnTabSwitchMode
+      : 'default';
+  const extEffectiveTabSwitch = resolveRuleTabSwitch(extTabSwitchMode, settings);
 
   const guardRows: {
     id: GuardId;
@@ -391,6 +437,8 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
     onIdleChange?: (val: number) => void;
     stealthVal?: RuleStealthMode;
     onStealthChange?: (mode: RuleStealthMode) => void;
+    tabSwitchVal?: RuleTabSwitchMode;
+    onTabSwitchChange?: (mode: RuleTabSwitchMode) => void;
   }[] = [
     {
       id: 'profile',
@@ -424,9 +472,9 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
         settingsIdleVal === 0
           ? `Global (${formatIdleLabel(settingsEffectiveIdle)})`
           : formatIdleLabel(settingsIdleVal)
-      }${settingsEffectiveStealth ? ' · Title & domain hidden' : ''}${
-        settings.settingsLockColor ? ` · ${settings.settingsLockColor.toUpperCase()}` : ''
-      }`,
+      }${settingsEffectiveTabSwitch ? ' · Lock on tab switch' : ''}${
+        settingsEffectiveStealth ? ' · Title & domain hidden' : ''
+      }${settings.settingsLockColor ? ` · ${settings.settingsLockColor.toUpperCase()}` : ''}`,
       enabled: Boolean(settings.lockSettingsWithMaster),
       onToggle: (v) => onUpdateSettings({ lockSettingsWithMaster: v }),
       authType: settingsAuthType,
@@ -437,10 +485,12 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
       onIdleChange: (val) => onUpdateSettings({ settingsLockIdleMinutes: val }),
       stealthVal: settingsStealthMode,
       onStealthChange: (mode) => onUpdateSettings({ settingsLockStealthMode: mode }),
+      tabSwitchVal: settingsTabSwitchMode,
+      onTabSwitchChange: (mode) => onUpdateSettings({ settingsLockOnTabSwitchMode: mode }),
     },
     {
       id: 'extensions',
-      title: "Password-protect Chrome's Extensions page",
+      title: "Password-protect browser's Extensions page",
       subtitle: `${
         extAuthType === 'custom-pin'
           ? hasExtPin
@@ -449,9 +499,9 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
           : 'Master'
       } · ${
         extIdleVal === 0 ? `Global (${formatIdleLabel(extEffectiveIdle)})` : formatIdleLabel(extIdleVal)
-      }${extEffectiveStealth ? ' · Title & domain hidden' : ''}${
-        settings.extensionsGuardColor ? ` · ${settings.extensionsGuardColor.toUpperCase()}` : ''
-      }`,
+      }${extEffectiveTabSwitch ? ' · Lock on tab switch' : ''}${
+        extEffectiveStealth ? ' · Title & domain hidden' : ''
+      }${settings.extensionsGuardColor ? ` · ${settings.extensionsGuardColor.toUpperCase()}` : ''}`,
       enabled: Boolean(settings.guardExtensionsPage),
       onToggle: (v) => onUpdateSettings({ guardExtensionsPage: v }),
       authType: extAuthType,
@@ -462,6 +512,8 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
       onIdleChange: (val) => onUpdateSettings({ extensionsGuardIdleMinutes: val }),
       stealthVal: extStealthMode,
       onStealthChange: (mode) => onUpdateSettings({ extensionsGuardStealthMode: mode }),
+      tabSwitchVal: extTabSwitchMode,
+      onTabSwitchChange: (mode) => onUpdateSettings({ extensionsGuardOnTabSwitchMode: mode }),
     },
   ];
 
@@ -538,6 +590,9 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
             const stealthDirty = Boolean(
               savedAuth && savedSettings && isGuardFieldEdited(savedAuth, savedSettings, auth, settings, guard.id, 'stealth')
             );
+            const tabSwitchDirty = Boolean(
+              savedAuth && savedSettings && isGuardFieldEdited(savedAuth, savedSettings, auth, settings, guard.id, 'tabSwitch')
+            );
 
             return (
               <div key={guard.id} className="transition-colors last:rounded-b-2xl">
@@ -604,15 +659,15 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
 
                 {isExpanded && (
                   <div className="animate-section-enter px-5 pb-4 pt-3.5 border-t border-[var(--latch-border)]/45 space-y-3.5 text-xs">
-                    <div className="grid grid-cols-1 sm:grid-cols-2">
-                      {/* Unlock */}
-                      <div className="pb-3 sm:pr-4 border-b border-[var(--latch-border)]/75 sm:border-r flex flex-col justify-center gap-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2 flex-nowrap min-w-0">
-                          <div className="inline-flex items-center gap-1.5 text-[var(--latch-muted)] font-medium shrink-0">
+                    <div className="grid grid-cols-1 md:grid-cols-2">
+                      {/* Row 1 Col 1: Unlock */}
+                      <div className="pb-3 md:pt-0 md:pb-3 md:pr-5 border-b border-[var(--latch-border)]/75 md:border-r flex flex-col justify-center gap-1 min-w-0">
+                        <div className="flex items-center justify-between gap-3 flex-nowrap min-w-0">
+                          <div className="inline-flex items-center gap-1.5 text-[var(--latch-muted)] font-medium min-w-0">
                             <span>Unlock</span>
                             {authDirty && <EditedTag />}
                           </div>
-                          <div className="flex items-center justify-end gap-1.5 flex-nowrap min-w-0">
+                          <div className="flex items-center justify-end gap-1.5 flex-wrap min-w-0">
                             <LatchSelect<RuleAuthType>
                               value={guard.authType}
                               options={[
@@ -628,14 +683,14 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                               onChange={(val) => handleGuardAuthChange(guard.id, val)}
                               ariaLabel={`Unlock method for ${guard.title}`}
                               menuAlign="right"
-                              className={`min-w-0 ${
-                                guard.authType === 'custom-pin' ? 'w-[136px] px-2' : 'min-w-[160px] px-2.5'
+                              className={`h-[34px] py-0 shrink-0 ${
+                                guard.authType === 'custom-pin' ? 'w-[148px] px-2.5' : 'w-[212px] px-3'
                               }`}
                             />
 
                             {guard.authType === 'custom-pin' && (
                               <>
-                                <div className="w-24 shrink-0 rounded-lg border border-transparent bg-[var(--latch-surface-2)] flex items-center focus-within:border-[var(--latch-accent)]">
+                                <div className="w-28 h-[34px] shrink-0 rounded-xl border border-transparent bg-[var(--latch-surface-2)] flex items-center focus-within:border-[var(--latch-accent)]">
                                   <input
                                     type={showGuardPin ? 'text' : 'password'}
                                     value={guardPinValue}
@@ -651,7 +706,7 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                                     }}
                                     placeholder={guard.hasPin ? 'New (4+)' : '4+ chars'}
                                     aria-label={`Custom password for ${guard.title}`}
-                                    className="flex-1 min-w-0 bg-transparent pl-2 pr-0.5 py-1.5 text-xs text-[var(--latch-text)] outline-none"
+                                    className="flex-1 min-w-0 bg-transparent pl-2.5 pr-0.5 py-1 text-xs text-[var(--latch-text)] outline-none"
                                   />
                                   <button
                                     type="button"
@@ -673,7 +728,7 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                                     backgroundColor: 'var(--latch-accent)',
                                     color: 'var(--latch-accent-fg)',
                                   }}
-                                  className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-opacity ${
+                                  className={`h-[34px] shrink-0 px-3 rounded-xl text-xs font-semibold cursor-pointer transition-opacity ${
                                     guardPinValue.trim().length < 4 ? 'opacity-65 hover:opacity-90' : ''
                                   }`}
                                 >
@@ -692,13 +747,13 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                           )}
                       </div>
 
-                      {/* Auto-lock */}
+                      {/* Row 1 Col 2: Auto-lock */}
                       <div
-                        className={`py-3 sm:pt-0 sm:pb-3 sm:pl-5 border-b border-[var(--latch-border)]/75 flex items-center justify-between gap-3 ${
+                        className={`py-3 md:pt-0 md:pb-3 md:pl-5 border-b border-[var(--latch-border)]/75 flex items-center justify-between gap-3 min-w-0 ${
                           guard.idleVal === undefined ? 'opacity-50' : ''
                         }`}
                       >
-                        <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium">
+                        <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium min-w-0">
                           <span>Auto-lock</span>
                           {idleDirty && <EditedTag />}
                         </div>
@@ -709,12 +764,13 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                           value={guard.idleVal !== undefined ? guard.idleVal : -1}
                           onChange={(val) => guard.onIdleChange?.(val)}
                           ariaLabel={`Auto-lock after inactivity for ${guard.title}`}
+                          className="w-[212px] shrink-0"
                         />
                       </div>
 
-                      {/* Color */}
-                      <div className="py-3 sm:pb-0 sm:pt-3 sm:pr-5 border-b sm:border-b-0 border-[var(--latch-border)]/75 sm:border-r flex items-center justify-between gap-3">
-                        <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium">
+                      {/* Row 2 Col 1: Color */}
+                      <div className="py-3 md:pr-5 border-b border-[var(--latch-border)]/75 md:border-r flex items-center justify-between gap-3 min-w-0">
+                        <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium min-w-0">
                           <span>Color</span>
                           {colorDirty && <EditedTag />}
                         </div>
@@ -728,16 +784,17 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                           onResetAuto={() => guard.onColorChange(null)}
                           resetLabel="Use Theme Accent"
                           ariaLabel={`Lock screen color for ${guard.title}`}
+                          buttonClassName="w-[212px] justify-between shrink-0"
                         />
                       </div>
 
-                      {/* Hide title & domain */}
+                      {/* Row 2 Col 2: Hide title & domain */}
                       <div
-                        className={`pt-3 sm:pl-5 flex items-center justify-between gap-3 ${
+                        className={`py-3 md:pl-5 border-b border-[var(--latch-border)]/75 flex items-center justify-between gap-3 min-w-0 ${
                           guard.stealthVal === undefined ? 'opacity-50' : ''
                         }`}
                       >
-                        <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium">
+                        <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium min-w-0">
                           <span>Hide title &amp; domain</span>
                           {stealthDirty && <EditedTag />}
                         </div>
@@ -756,7 +813,52 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                           onChange={(val) => guard.onStealthChange?.(val)}
                           ariaLabel={`Hide tab title and domain for ${guard.title}`}
                           menuAlign="right"
-                          className="min-w-[154px] px-2.5"
+                          className="w-[212px] h-[34px] py-0 px-3 shrink-0"
+                        />
+                      </div>
+
+                      {/* Row 3 Col 1: Auto-lock on tab switch */}
+                      <div
+                        className={`py-3 md:pt-3 md:pb-0 md:pr-5 border-b md:border-b-0 border-[var(--latch-border)]/75 md:border-r flex items-center justify-between gap-3 min-w-0 ${
+                          guard.tabSwitchVal === undefined ? 'opacity-50' : ''
+                        }`}
+                      >
+                        <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium min-w-0">
+                          <span>Auto-lock on tab switch</span>
+                          {tabSwitchDirty && <EditedTag />}
+                        </div>
+                        <LatchSelect<RuleTabSwitchMode>
+                          disabled={guard.tabSwitchVal === undefined || !guard.onTabSwitchChange}
+                          value={guard.tabSwitchVal ?? 'off'}
+                          options={
+                            guard.tabSwitchVal === undefined
+                              ? [{ value: 'off', label: 'Not applicable' }]
+                              : [
+                                  { value: 'default', label: `${globalTabSwitchLabel} (Global)` },
+                                  { value: 'on', label: 'On' },
+                                  { value: 'off', label: 'Off' },
+                                ]
+                          }
+                          onChange={(val) => guard.onTabSwitchChange?.(val)}
+                          ariaLabel={`Auto-lock on tab switch for ${guard.title}`}
+                          menuAlign="right"
+                          className="w-[212px] h-[34px] py-0 px-3 shrink-0"
+                        />
+                      </div>
+
+                      {/* Row 3 Col 2: Pause tab & audio */}
+                      <div className="pt-3 md:pl-5 flex items-center justify-between gap-3 min-w-0 opacity-50">
+                        <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium min-w-0">
+                          <span>Pause tab &amp; audio</span>
+                        </div>
+                        <LatchSelect<RuleMutePauseMode>
+                          disabled
+                          value="off"
+                          options={[{ value: 'off', label: 'Not applicable' }]}
+                          onChange={() => {}}
+                          ariaLabel={`Pause tab activity and silence audio for ${guard.title}`}
+                          menuAlign="right"
+                          className="w-[212px] h-[34px] py-0 px-3 shrink-0"
                         />
                       </div>
                     </div>
@@ -860,30 +962,32 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
         </div>
 
         {addOptionsOpen && (
-          <div className="animate-section-enter pt-3.5 border-t border-[var(--latch-border)]/60 flex flex-wrap items-center justify-between gap-4 text-xs text-[var(--latch-muted)]">
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="inline-flex items-center gap-2">
-                <span>Unlock with</span>
-                <HoverTip tip="Unlock with your Master Password or assign a separate custom password just for this rule.">
-                  <LatchSelect<RuleAuthType>
-                    value={authType}
-                    options={[
-                      { value: 'master', label: 'Master Password' },
-                      { value: 'custom-pin', label: 'Custom Password' },
-                    ]}
-                    onChange={(val) => {
-                      setAuthType(val);
-                      if (formError) setFormError(null);
-                    }}
-                    ariaLabel="Unlock method"
-                    className="min-w-[160px] px-2.5"
-                  />
-                </HoverTip>
-              </div>
+          <div className="animate-section-enter pt-3.5 border-t border-[var(--latch-border)]/60 grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-xs text-[var(--latch-muted)]">
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <span>Unlock with</span>
+              <HoverTip tip="Unlock with your Master Password or assign a separate custom password just for this rule." align="right">
+                <LatchSelect<RuleAuthType>
+                  value={authType}
+                  options={[
+                    { value: 'master', label: 'Master Password' },
+                    { value: 'custom-pin', label: 'Custom Password' },
+                  ]}
+                  onChange={(val) => {
+                    setAuthType(val);
+                    if (formError) setFormError(null);
+                  }}
+                  ariaLabel="Unlock method"
+                  menuAlign="right"
+                  className="w-[212px] h-[34px] py-0 px-3 shrink-0"
+                />
+              </HoverTip>
+            </div>
 
-              {authType === 'custom-pin' && (
-                <div className="inline-flex items-center gap-2">
-                  <div className="w-44 rounded-lg border border-transparent bg-[var(--latch-surface-2)] flex items-center focus-within:border-[var(--latch-accent)]">
+            {authType === 'custom-pin' && (
+              <div className="flex flex-col gap-1 min-w-0">
+                <div className="flex items-center justify-between gap-3 min-w-0">
+                  <span>Site password</span>
+                  <div className="w-[212px] h-[34px] shrink-0 rounded-xl border border-[var(--latch-border)] bg-[var(--latch-surface-2)] flex items-center focus-within:border-[var(--latch-accent)]">
                     <input
                       type={showPin ? 'text' : 'password'}
                       value={pinInput}
@@ -891,54 +995,92 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                         setPinInput(e.target.value);
                         if (formError) setFormError(null);
                       }}
-                      placeholder="Site password (4+)"
-                      className="flex-1 min-w-0 bg-transparent pl-2.5 pr-1 py-1.5 text-xs text-[var(--latch-text)] outline-none"
+                      placeholder="4+ characters"
+                      className="flex-1 min-w-0 bg-transparent pl-3 pr-1 py-1 text-xs text-[var(--latch-text)] outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPin((s) => !s)}
                       aria-label={showPin ? 'Hide password' : 'Show password'}
-                      className="px-2 py-1 text-[var(--latch-muted)] hover:text-[var(--latch-text)] cursor-pointer shrink-0"
+                      className="px-2.5 py-1 text-[var(--latch-muted)] hover:text-[var(--latch-text)] cursor-pointer shrink-0"
                     >
                       {showPin ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     </button>
                   </div>
-                  {pinInput.trim().length > 0 && pinInput.trim().length < 4 && (
-                    <span className="text-[11px] font-medium text-amber-500 whitespace-nowrap">
-                      Min 4 chars ({pinInput.trim().length}/4)
-                    </span>
-                  )}
                 </div>
-              )}
-
-              <div className="inline-flex items-center gap-2">
-                <span>Auto-lock</span>
-                <HoverTip tip="Auto-lock after inactivity: use your Security setting or pick a timeout for this rule.">
-                  <IdleMinutesSelector
-                    allowGlobal
-                    value={idleMinutes}
-                    onChange={setIdleMinutes}
-                    ariaLabel="Auto-lock after inactivity"
-                  />
-                </HoverTip>
+                {pinInput.trim().length > 0 && pinInput.trim().length < 4 && (
+                  <span className="text-right text-[11px] font-medium text-amber-500 whitespace-nowrap">
+                    Min 4 chars ({pinInput.trim().length}/4)
+                  </span>
+                )}
               </div>
+            )}
 
-              <div className="inline-flex items-center gap-2">
-                <span>Hide title &amp; domain</span>
-                <HoverTip tip={`Hides this site's Chrome tab title behind "Locked Tab" and shows "Protected Tab" on lock screens and in the popup.`} align="right">
-                  <LatchSelect<RuleStealthMode>
-                    value={stealthMode}
-                    options={[
-                      { value: 'default', label: `${globalStealthLabel} (Global)` },
-                      { value: 'show', label: 'Off' },
-                      { value: 'hide', label: 'Hidden' },
-                    ]}
-                    onChange={setStealthMode}
-                    ariaLabel="Hide tab title and domain"
-                    className="min-w-[150px] px-2.5"
-                  />
-                </HoverTip>
-              </div>
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <span>Auto-lock</span>
+              <HoverTip tip="Auto-lock after inactivity: use your Security setting or pick a timeout for this rule." align="right">
+                <IdleMinutesSelector
+                  allowGlobal
+                  value={idleMinutes}
+                  onChange={setIdleMinutes}
+                  ariaLabel="Auto-lock after inactivity"
+                  className="w-[212px] shrink-0"
+                />
+              </HoverTip>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <span>Hide title &amp; domain</span>
+              <HoverTip tip={`Hides this site's Chrome tab title behind "Locked Tab" and shows "Protected Tab" on lock screens and in the popup.`} align="right">
+                <LatchSelect<RuleStealthMode>
+                  value={stealthMode}
+                  options={[
+                    { value: 'default', label: `${globalStealthLabel} (Global)` },
+                    { value: 'show', label: 'Off' },
+                    { value: 'hide', label: 'Hidden' },
+                  ]}
+                  onChange={setStealthMode}
+                  ariaLabel="Hide tab title and domain"
+                  menuAlign="right"
+                  className="w-[212px] h-[34px] py-0 px-3 shrink-0"
+                />
+              </HoverTip>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <span>Auto-lock on tab switch</span>
+              <HoverTip tip="Immediately locks this site whenever you switch away to another tab, or follows your global Security default." align="right">
+                <LatchSelect<RuleTabSwitchMode>
+                  value={tabSwitchMode}
+                  options={[
+                    { value: 'default', label: `${globalTabSwitchLabel} (Global)` },
+                    { value: 'on', label: 'On' },
+                    { value: 'off', label: 'Off' },
+                  ]}
+                  onChange={setTabSwitchMode}
+                  ariaLabel="Auto-lock on tab switch"
+                  menuAlign="right"
+                  className="w-[212px] h-[34px] py-0 px-3 shrink-0"
+                />
+              </HoverTip>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <span>Pause tab &amp; audio</span>
+              <HoverTip tip="Halts active page scripts, timers, background requests, and tab audio whenever this site locks, or follows your global Security default." align="right">
+                <LatchSelect<RuleMutePauseMode>
+                  value={mutePauseMode}
+                  options={[
+                    { value: 'default', label: `${globalMutePauseLabel} (Global)` },
+                    { value: 'on', label: 'On' },
+                    { value: 'off', label: 'Off' },
+                  ]}
+                  onChange={setMutePauseMode}
+                  ariaLabel="Pause tab activity and silence audio when locked"
+                  menuAlign="right"
+                  className="w-[212px] h-[34px] py-0 px-3 shrink-0"
+                />
+              </HoverTip>
             </div>
           </div>
         )}
@@ -1142,6 +1284,10 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                 stealthHideDomain: globalStealth,
               });
               const ruleStealthVal = getRuleStealthSelectValue(rule);
+              const effectiveTabSwitch = resolveRuleTabSwitch(rule, settings);
+              const ruleTabSwitchVal = getRuleTabSwitchSelectValue(rule);
+              const effectiveMutePause = resolveRuleMutePause(rule, settings);
+              const ruleMutePauseVal = getRuleMutePauseSelectValue(rule);
               const isExpanded = expandedRuleId === rule.id;
               const [dotPrimary, dotSecondary] = rule.useThemeColor
                 ? [themeAccentColor, deriveSecondaryColor(themeAccentColor)]
@@ -1154,6 +1300,8 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
               const idleDirty = Boolean(savedRule && isRuleFieldEdited(savedRule, rule, 'idle'));
               const colorDirty = Boolean(savedRule && isRuleFieldEdited(savedRule, rule, 'color'));
               const stealthDirty = Boolean(savedRule && isRuleFieldEdited(savedRule, rule, 'stealth'));
+              const tabSwitchDirty = Boolean(savedRule && isRuleFieldEdited(savedRule, rule, 'tabSwitch'));
+              const mutePauseDirty = Boolean(savedRule && isRuleFieldEdited(savedRule, rule, 'mutePause'));
               const exceptionsDirty = Boolean(savedRule && isRuleFieldEdited(savedRule, rule, 'exceptions'));
 
               return (
@@ -1186,6 +1334,18 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                               ? `Global (${formatIdleLabel(effectiveIdle)})`
                               : formatIdleLabel(rule.inactivityMinutes)}
                           </span>
+                          {effectiveTabSwitch && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>Lock on tab switch</span>
+                            </>
+                          )}
+                          {effectiveMutePause && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>Pause &amp; silence</span>
+                            </>
+                          )}
                           {effectiveStealth && (
                             <>
                               <span aria-hidden="true">·</span>
@@ -1265,15 +1425,15 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
 
                   {isExpanded && (
                     <div className="animate-section-enter px-5 pb-4 pt-3.5 border-t border-[var(--latch-border)]/45 space-y-3.5 text-xs">
-                      <div className="grid grid-cols-1 sm:grid-cols-2">
-                        {/* Row 1: Unlock */}
-                        <div className="pb-3 sm:pr-4 border-b border-[var(--latch-border)]/75 sm:border-r flex flex-col justify-center gap-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2 flex-nowrap min-w-0">
-                            <div className="inline-flex items-center gap-1.5 text-[var(--latch-muted)] font-medium shrink-0">
+                      <div className="grid grid-cols-1 md:grid-cols-2">
+                        {/* Row 1 Col 1: Unlock */}
+                        <div className="pb-3 md:pt-0 md:pb-3 md:pr-5 border-b border-[var(--latch-border)]/75 md:border-r flex flex-col justify-center gap-1 min-w-0">
+                          <div className="flex items-center justify-between gap-3 flex-nowrap min-w-0">
+                            <div className="inline-flex items-center gap-1.5 text-[var(--latch-muted)] font-medium min-w-0">
                               <span>Unlock</span>
                               {authDirty && <EditedTag />}
                             </div>
-                            <div className="flex items-center justify-end gap-1.5 flex-nowrap min-w-0">
+                            <div className="flex items-center justify-end gap-1.5 flex-wrap min-w-0">
                               <LatchSelect<RuleAuthType>
                                 value={rule.authType}
                                 options={[
@@ -1294,14 +1454,14 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                                 }}
                                 ariaLabel={`Unlock method for ${rule.pattern}`}
                                 menuAlign="right"
-                                className={`min-w-0 ${
-                                  rule.authType === 'custom-pin' ? 'w-[136px] px-2' : 'min-w-[160px] px-2.5'
+                                className={`h-[34px] py-0 shrink-0 ${
+                                  rule.authType === 'custom-pin' ? 'w-[148px] px-2.5' : 'w-[212px] px-3'
                                 }`}
                               />
 
                               {rule.authType === 'custom-pin' && (
                                 <>
-                                  <div className="w-24 shrink-0 rounded-lg border border-transparent bg-[var(--latch-surface-2)] flex items-center focus-within:border-[var(--latch-accent)]">
+                                  <div className="w-28 h-[34px] shrink-0 rounded-xl border border-transparent bg-[var(--latch-surface-2)] flex items-center focus-within:border-[var(--latch-accent)]">
                                     <input
                                       type={showInlinePin ? 'text' : 'password'}
                                       value={newPinValue}
@@ -1316,7 +1476,7 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                                         }
                                       }}
                                       placeholder={rule.pinHash ? 'New (4+)' : '4+ chars'}
-                                      className="flex-1 min-w-0 bg-transparent pl-2 pr-0.5 py-1.5 text-xs outline-none"
+                                      className="flex-1 min-w-0 bg-transparent pl-2.5 pr-0.5 py-1 text-xs outline-none"
                                     />
                                     <button
                                       type="button"
@@ -1338,7 +1498,7 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                                       backgroundColor: 'var(--latch-accent)',
                                       color: 'var(--latch-accent-fg)',
                                     }}
-                                    className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-opacity ${
+                                    className={`h-[34px] shrink-0 px-3 rounded-xl text-xs font-semibold cursor-pointer transition-opacity ${
                                       newPinValue.trim().length < 4 ? 'opacity-65 hover:opacity-90' : ''
                                     }`}
                                   >
@@ -1357,9 +1517,9 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                             )}
                         </div>
 
-                        {/* Row 2: Auto-lock */}
-                        <div className="py-3 sm:pt-0 sm:pb-3 sm:pl-5 border-b border-[var(--latch-border)]/75 flex items-center justify-between gap-3">
-                          <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium">
+                        {/* Row 1 Col 2: Auto-lock */}
+                        <div className="py-3 md:pt-0 md:pb-3 md:pl-5 border-b border-[var(--latch-border)]/75 flex items-center justify-between gap-3 min-w-0">
+                          <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium min-w-0">
                             <span>Auto-lock</span>
                             {idleDirty && <EditedTag />}
                           </div>
@@ -1372,12 +1532,13 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                               })
                             }
                             ariaLabel={`Auto-lock after inactivity for ${rule.pattern}`}
+                            className="w-[212px] shrink-0"
                           />
                         </div>
 
-                        {/* Row 3: Color */}
-                        <div className="py-3 sm:pb-0 sm:pt-3 sm:pr-5 border-b sm:border-b-0 border-[var(--latch-border)]/75 sm:border-r flex items-center justify-between gap-3">
-                          <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium">
+                        {/* Row 2 Col 1: Color */}
+                        <div className="py-3 md:pr-5 border-b border-[var(--latch-border)]/75 md:border-r flex items-center justify-between gap-3 min-w-0">
+                          <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium min-w-0">
                             <span>Color</span>
                             {colorDirty && <EditedTag />}
                           </div>
@@ -1404,12 +1565,13 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                               })
                             }
                             ariaLabel={`Lock screen color for ${rule.pattern}`}
+                            buttonClassName="w-[212px] justify-between shrink-0"
                           />
                         </div>
 
-                        {/* Row 4: Hide title & domain */}
-                        <div className="pt-3 sm:pl-5 flex items-center justify-between gap-3">
-                          <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium">
+                        {/* Row 2 Col 2: Hide title & domain */}
+                        <div className="py-3 md:pl-5 border-b border-[var(--latch-border)]/75 flex items-center justify-between gap-3 min-w-0">
+                          <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium min-w-0">
                             <span>Hide title &amp; domain</span>
                             {stealthDirty && <EditedTag />}
                           </div>
@@ -1428,7 +1590,51 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                             }
                             ariaLabel={`Hide tab title and domain for ${rule.pattern}`}
                             menuAlign="right"
-                            className="min-w-[150px] px-2.5"
+                            className="w-[212px] h-[34px] py-0 px-3 shrink-0"
+                          />
+                        </div>
+
+                        {/* Row 3 Col 1: Auto-lock on tab switch */}
+                        <div className="py-3 md:pt-3 md:pb-0 md:pr-5 border-b md:border-b-0 border-[var(--latch-border)]/75 md:border-r flex items-center justify-between gap-3 min-w-0">
+                          <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium min-w-0">
+                            <span>Auto-lock on tab switch</span>
+                            {tabSwitchDirty && <EditedTag />}
+                          </div>
+                          <LatchSelect<RuleTabSwitchMode>
+                            value={ruleTabSwitchVal}
+                            options={[
+                              { value: 'default', label: `${globalTabSwitchLabel} (Global)` },
+                              { value: 'on', label: 'On' },
+                              { value: 'off', label: 'Off' },
+                            ]}
+                            onChange={(mode) =>
+                              onUpdateRule(rule.id, { lockOnTabSwitchMode: mode })
+                            }
+                            ariaLabel={`Auto-lock on tab switch for ${rule.pattern}`}
+                            menuAlign="right"
+                            className="w-[212px] h-[34px] py-0 px-3 shrink-0"
+                          />
+                        </div>
+
+                        {/* Row 3 Col 2: Pause tab & audio */}
+                        <div className="pt-3 md:pl-5 flex items-center justify-between gap-3 min-w-0">
+                          <div className="inline-flex items-center gap-2 text-[var(--latch-muted)] font-medium min-w-0">
+                            <span>Pause tab &amp; audio</span>
+                            {mutePauseDirty && <EditedTag />}
+                          </div>
+                          <LatchSelect<RuleMutePauseMode>
+                            value={ruleMutePauseVal}
+                            options={[
+                              { value: 'default', label: `${globalMutePauseLabel} (Global)` },
+                              { value: 'on', label: 'On' },
+                              { value: 'off', label: 'Off' },
+                            ]}
+                            onChange={(mode) =>
+                              onUpdateRule(rule.id, { muteAndPauseMode: mode })
+                            }
+                            ariaLabel={`Pause tab activity and silence audio for ${rule.pattern}`}
+                            menuAlign="right"
+                            className="w-[212px] h-[34px] py-0 px-3 shrink-0"
                           />
                         </div>
                       </div>

@@ -11,7 +11,7 @@ import {
   Shield,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { LatchLogo } from './components/LatchLogo';
+import { LatchLogo, buildAutoContrastSvgFaviconUri } from './components/LatchLogo';
 import {
   AppearanceConfig,
   AuthConfig,
@@ -39,6 +39,9 @@ import {
   resolveAutoSiteColors,
   resolveDarkBgPalette,
   resolveEffectiveIdleMinutes,
+  resolveLightBgPalette,
+  resolveRuleMutePause,
+  resolveRuleTabSwitch,
 } from './utils/crypto';
 import { ChromeSimulator } from './components/ChromeSimulator';
 import { RulesPanel } from './components/RulesAndVaultsPanel';
@@ -185,6 +188,7 @@ export default function App() {
             ...DEFAULT_LATCH_STATE.settings,
             ...parsed.settings,
             lockNewTabsForRules: Boolean(parsed.settings.lockNewTabsForRules),
+            lockOnTabSwitch: Boolean(parsed.settings.lockOnTabSwitch),
             lockProfileOnStartup: Boolean(parsed.settings.lockProfileOnStartup),
             lockOnStartup: true,
             lockSettingsWithMaster: Boolean(parsed.settings.lockSettingsWithMaster),
@@ -208,6 +212,11 @@ export default function App() {
               parsed.settings.settingsLockStealthMode === 'show'
                 ? parsed.settings.settingsLockStealthMode
                 : 'default',
+            settingsLockOnTabSwitchMode:
+              parsed.settings.settingsLockOnTabSwitchMode === 'on' ||
+              parsed.settings.settingsLockOnTabSwitchMode === 'off'
+                ? parsed.settings.settingsLockOnTabSwitchMode
+                : 'default',
             extensionsGuardColor:
               typeof parsed.settings.extensionsGuardColor === 'string' &&
               parsed.settings.extensionsGuardColor.startsWith('#')
@@ -221,6 +230,11 @@ export default function App() {
               parsed.settings.extensionsGuardStealthMode === 'hide' ||
               parsed.settings.extensionsGuardStealthMode === 'show'
                 ? parsed.settings.extensionsGuardStealthMode
+                : 'default',
+            extensionsGuardOnTabSwitchMode:
+              parsed.settings.extensionsGuardOnTabSwitchMode === 'on' ||
+              parsed.settings.extensionsGuardOnTabSwitchMode === 'off'
+                ? parsed.settings.extensionsGuardOnTabSwitchMode
                 : 'default',
             stealthCloakGlobal: Boolean(
               parsed.settings.stealthCloakGlobal || parsed.settings.stealthHideDomain
@@ -236,6 +250,7 @@ export default function App() {
             appearance: {
               theme: parsed.appearance.theme === 'light' ? 'light' : 'dark',
               darkBgColor: resolveDarkBgPalette(parsed.appearance.darkBgColor).bg,
+              lightBgColor: resolveLightBgPalette(parsed.appearance.lightBgColor).bg,
               glowIntensity:
                 parsed.appearance.glowIntensity === 'soft' ? 'soft' : 'vivid',
               animateGlow: parsed.appearance.animateGlow !== false,
@@ -299,6 +314,14 @@ export default function App() {
                       : r.stealthCloak
                         ? 'hide'
                         : 'default',
+                  lockOnTabSwitchMode:
+                    r.lockOnTabSwitchMode === 'on' || r.lockOnTabSwitchMode === 'off'
+                      ? r.lockOnTabSwitchMode
+                      : ('default' as const),
+                  muteAndPauseMode:
+                    r.muteAndPauseMode === 'on' || r.muteAndPauseMode === 'off'
+                      ? r.muteAndPauseMode
+                      : ('default' as const),
                   exceptions: Array.isArray(r.exceptions) ? r.exceptions : [],
                 }))
               : DEFAULT_LATCH_STATE.rules,
@@ -388,17 +411,13 @@ export default function App() {
   useEffect(() => {
     const isDark = activeAppearance.theme === 'dark';
     document.documentElement.classList.toggle('dark', isDark);
-    if (isDark) {
-      const palette = resolveDarkBgPalette(activeAppearance.darkBgColor);
-      document.documentElement.style.setProperty('--latch-bg', palette.bg);
-      document.documentElement.style.setProperty('--latch-surface', palette.surface);
-      document.documentElement.style.setProperty('--latch-surface-2', palette.surface2);
-    } else {
-      document.documentElement.style.removeProperty('--latch-bg');
-      document.documentElement.style.removeProperty('--latch-surface');
-      document.documentElement.style.removeProperty('--latch-surface-2');
-    }
-  }, [activeAppearance.theme, activeAppearance.darkBgColor]);
+    const palette = isDark
+      ? resolveDarkBgPalette(activeAppearance.darkBgColor)
+      : resolveLightBgPalette(activeAppearance.lightBgColor);
+    document.documentElement.style.setProperty('--latch-bg', palette.bg);
+    document.documentElement.style.setProperty('--latch-surface', palette.surface);
+    document.documentElement.style.setProperty('--latch-surface-2', palette.surface2);
+  }, [activeAppearance.theme, activeAppearance.darkBgColor, activeAppearance.lightBgColor]);
 
   useEffect(() => {
     const accent = activeAppearance.accentColor || '#E07A4B';
@@ -407,12 +426,113 @@ export default function App() {
   }, [activeAppearance.accentColor]);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const syncFavicon = () => {
+      let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        link.type = 'image/svg+xml';
+        document.head.appendChild(link);
+      }
+      link.href = buildAutoContrastSvgFaviconUri(mq.matches);
+    };
+    syncFavicon();
+    mq.addEventListener('change', syncFavicon);
+    return () => mq.removeEventListener('change', syncFavicon);
+  }, []);
+
+  useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // ignore quota
     }
   }, [state]);
+
+  const prevActiveTabIdRef = useRef<string>(activeTabId);
+  const tabsRef = useRef<SimTab[]>(tabs);
+  const stateRef = useRef<LatchState>(state);
+  tabsRef.current = tabs;
+  stateRef.current = state;
+
+  useEffect(() => {
+    const prevTabId = prevActiveTabIdRef.current;
+    prevActiveTabIdRef.current = activeTabId;
+    if (!prevTabId || prevTabId === activeTabId) return;
+
+    const currentTabs = tabsRef.current;
+    const prevTab = currentTabs.find((t) => t.id === prevTabId);
+    const curTab = currentTabs.find((t) => t.id === activeTabId);
+    const s = stateRef.current;
+    if (!prevTab || !isSetupComplete(s.auth) || s.profileLocked) return;
+
+    if (prevTab.kind === 'extensions') {
+      if (
+        s.settings.guardExtensionsPage &&
+        s.unlockGrants['extensions-guard'] &&
+        resolveRuleTabSwitch(s.settings.extensionsGuardOnTabSwitchMode, s.settings)
+      ) {
+        setState((prev) => {
+          if (!prev.unlockGrants['extensions-guard']) return prev;
+          const nextGrants = { ...prev.unlockGrants };
+          delete nextGrants['extensions-guard'];
+          return { ...prev, unlockGrants: nextGrants };
+        });
+      }
+      return;
+    }
+
+    const prevRule = s.rules.find((r) => r.enabled && doesRuleMatchUrl(prevTab.url, r));
+    if (!prevTab.isManuallyLocked && prevRule && resolveRuleTabSwitch(prevRule, s.settings)) {
+      const prevKey = getEffectiveRuleGrantKey(
+        prevRule.id,
+        prevTab.id,
+        s.settings.lockNewTabsForRules
+      );
+      if (s.unlockGrants[prevKey]) {
+        const sameSharedRuleOnNext =
+          !s.settings.lockNewTabsForRules &&
+          curTab &&
+          !curTab.isManuallyLocked &&
+          doesRuleMatchUrl(curTab.url, prevRule);
+        if (!sameSharedRuleOnNext) {
+          setState((prev) => {
+            if (!prev.unlockGrants[prevKey]) return prev;
+            const nextGrants = { ...prev.unlockGrants };
+            delete nextGrants[prevKey];
+            return { ...prev, unlockGrants: nextGrants };
+          });
+        }
+      }
+    }
+  }, [activeTabId]);
+
+  const prevSectionRef = useRef<ConsoleSection>(section);
+  useEffect(() => {
+    const prevSec = prevSectionRef.current;
+    prevSectionRef.current = section;
+    if (prevSec === section) return;
+    const leftSettings =
+      SETTINGS_SECTIONS.includes(prevSec) && !SETTINGS_SECTIONS.includes(section);
+    if (!leftSettings) return;
+    const s = stateRef.current;
+    if (
+      isSetupComplete(s.auth) &&
+      !s.profileLocked &&
+      s.settings.lockSettingsWithMaster &&
+      s.unlockGrants['settings-console'] &&
+      resolveRuleTabSwitch(s.settings.settingsLockOnTabSwitchMode, s.settings)
+    ) {
+      setState((prev) => {
+        if (!prev.unlockGrants['settings-console']) return prev;
+        const nextGrants = { ...prev.unlockGrants };
+        delete nextGrants['settings-console'];
+        return { ...prev, unlockGrants: nextGrants };
+      });
+    }
+  }, [section]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -720,11 +840,15 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (!state.settings.muteAndPauseOnLock && !state.profileLocked) return;
     setTabs((prevTabs) => {
       let changed = false;
       const next = prevTabs.map((t) => {
-        if (t.isPlayingMedia && (state.profileLocked || getTabLockStatus(t).isLocked)) {
+        if (!t.isPlayingMedia) return t;
+        const lockInfo = getTabLockStatus(t);
+        const shouldMuteAndPause =
+          state.profileLocked ||
+          (lockInfo.isLocked && resolveRuleMutePause(lockInfo.matchedRule, state.settings));
+        if (shouldMuteAndPause) {
           changed = true;
           return { ...t, isPlayingMedia: false, isMutedByLatch: true };
         }
@@ -737,7 +861,7 @@ export default function App() {
     state.unlockGrants,
     state.sessionLocked,
     state.profileLocked,
-    state.settings.muteAndPauseOnLock,
+    state.settings,
     getTabLockStatus,
   ]);
 
@@ -950,6 +1074,8 @@ export default function App() {
         accentColors: resolvedColors,
         stealthCloak: stealthGlobal,
         stealthMode: 'default',
+        lockOnTabSwitchMode: 'default',
+        muteAndPauseMode: 'default',
         createdAt,
       };
       return { existingId: null, nextRules: [newRule, ...rules] };
@@ -1158,6 +1284,7 @@ export default function App() {
         appearance: {
           theme: rawApp.theme === 'light' ? 'light' : 'dark',
           darkBgColor: resolveDarkBgPalette(rawApp.darkBgColor).bg,
+          lightBgColor: resolveLightBgPalette(rawApp.lightBgColor).bg,
           glowIntensity: rawApp.glowIntensity === 'soft' ? 'soft' : 'vivid',
           animateGlow: rawApp.animateGlow !== false,
           accentColor:
@@ -1210,6 +1337,14 @@ export default function App() {
                 : r.stealthCloak
                   ? 'hide'
                   : 'default',
+            lockOnTabSwitchMode:
+              r.lockOnTabSwitchMode === 'on' || r.lockOnTabSwitchMode === 'off'
+                ? r.lockOnTabSwitchMode
+                : ('default' as const),
+            muteAndPauseMode:
+              r.muteAndPauseMode === 'on' || r.muteAndPauseMode === 'off'
+                ? r.muteAndPauseMode
+                : ('default' as const),
           })),
         settings: {
           ...DEFAULT_LATCH_STATE.settings,
@@ -1219,6 +1354,7 @@ export default function App() {
               ? rawSettings.globalIdleMinutes
               : DEFAULT_LATCH_STATE.settings.globalIdleMinutes,
           lockNewTabsForRules: Boolean(rawSettings.lockNewTabsForRules),
+          lockOnTabSwitch: Boolean(rawSettings.lockOnTabSwitch),
           lockProfileOnStartup: Boolean(rawSettings.lockProfileOnStartup),
           lockOnStartup: true,
           lockOnScreenLock: rawSettings.lockOnScreenLock !== false,
@@ -1243,6 +1379,11 @@ export default function App() {
             rawSettings.settingsLockStealthMode === 'show'
               ? rawSettings.settingsLockStealthMode
               : 'default',
+          settingsLockOnTabSwitchMode:
+            rawSettings.settingsLockOnTabSwitchMode === 'on' ||
+            rawSettings.settingsLockOnTabSwitchMode === 'off'
+              ? rawSettings.settingsLockOnTabSwitchMode
+              : 'default',
           extensionsGuardColor:
             typeof rawSettings.extensionsGuardColor === 'string' &&
             rawSettings.extensionsGuardColor.startsWith('#')
@@ -1256,6 +1397,11 @@ export default function App() {
             rawSettings.extensionsGuardStealthMode === 'hide' ||
             rawSettings.extensionsGuardStealthMode === 'show'
               ? rawSettings.extensionsGuardStealthMode
+              : 'default',
+          extensionsGuardOnTabSwitchMode:
+            rawSettings.extensionsGuardOnTabSwitchMode === 'on' ||
+            rawSettings.extensionsGuardOnTabSwitchMode === 'off'
+              ? rawSettings.extensionsGuardOnTabSwitchMode
               : 'default',
           muteAndPauseOnLock: Boolean(rawSettings.muteAndPauseOnLock),
           stealthCloakGlobal: discreet,
@@ -1274,7 +1420,7 @@ export default function App() {
     }
   };
 
-  const handleUnlockSettings = () => {
+  const handleUnlockSettings = (overrideMinutes?: number | null) => {
     const now = Date.now();
     setManualSettingsLock(false);
     setState((prev) => ({
@@ -1285,6 +1431,7 @@ export default function App() {
           key: 'settings-console',
           grantedAt: now,
           lastActivityAt: now,
+          overrideMinutes: overrideMinutes !== undefined ? overrideMinutes : null,
         },
       },
     }));
@@ -1309,11 +1456,17 @@ export default function App() {
   const touchSettingsActivity = () => {
     if (!state.settings.lockSettingsWithMaster || !state.auth.masterHash) return;
     if (!isSettingsSection || !isSettingsGrantValid || !settingsGrant) return;
+    const isFixedOverride =
+      typeof settingsGrant.overrideMinutes === 'number' && settingsGrant.overrideMinutes > 0;
+    if (isFixedOverride) return;
     const now = Date.now();
     if (now - settingsGrant.lastActivityAt < 5000) return;
     setState((prev) => {
       const existing = prev.unlockGrants['settings-console'];
       if (!existing) return prev;
+      if (typeof existing.overrideMinutes === 'number' && existing.overrideMinutes > 0) {
+        return prev;
+      }
       return {
         ...prev,
         unlockGrants: {
@@ -1652,10 +1805,10 @@ export default function App() {
           <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-24px)] flex items-center justify-center gap-2.5 flex-wrap md:flex-nowrap">
             <nav aria-label="Workspace navigation" className="max-w-full">
               <div className="flex items-center gap-0.5 p-1.5 rounded-full border border-[var(--latch-border)] bg-[var(--latch-surface)]/88 backdrop-blur-2xl shadow-[0_18px_48px_rgba(0,0,0,0.28)] overflow-x-auto sm:overflow-visible no-scrollbar">
-                <div className="flex items-center pl-2 pr-1.5 py-1 shrink-0" aria-hidden="true">
+                <div className="flex items-center justify-center px-1.5 shrink-0" aria-hidden="true">
                   <LatchLogo size={24} />
                 </div>
-                <span className="h-5 w-px bg-[var(--latch-border)] mr-1 shrink-0" aria-hidden="true" />
+                <span className="h-5 w-px bg-[var(--latch-border)] ml-1 mr-1.5 shrink-0" aria-hidden="true" />
 
             {DOCK_ITEMS.map((item) => {
               const Icon = item.icon;

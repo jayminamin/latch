@@ -13,6 +13,7 @@
     --latch-border: #E0DDD4;
     --latch-text: #18191C;
     --latch-muted: #6D7078;
+    --latch-logo-ink: #484C54;
   }
 
   html.dark {
@@ -22,6 +23,7 @@
     --latch-border: rgba(242, 236, 228, 0.09);
     --latch-text: #F2ECE4;
     --latch-muted: #9397A1;
+    --latch-logo-ink: #F2ECE4;
   }
 
   body {

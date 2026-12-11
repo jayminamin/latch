@@ -171,7 +171,7 @@ export const IdleMinutesSelector: React.FC<IdleMinutesSelectorProps> = ({
     return (
       <span
         aria-disabled="true"
-        className={`inline-flex items-center px-3 py-1.5 rounded-xl border border-[var(--latch-border)] bg-[var(--latch-surface-2)] text-xs font-medium text-[var(--latch-muted)] opacity-75 cursor-not-allowed ${className}`}
+        className={`inline-flex items-center justify-center h-[34px] px-3 rounded-xl border border-[var(--latch-border)] bg-[var(--latch-surface-2)] text-xs font-medium text-[var(--latch-muted)] opacity-75 cursor-not-allowed ${className}`}
       >
         {disabledLabel}
       </span>
@@ -210,7 +210,7 @@ export const IdleMinutesSelector: React.FC<IdleMinutesSelectorProps> = ({
 
   return (
     <div
-      className={`inline-flex items-center gap-1 p-1 rounded-xl border border-[var(--latch-border)] bg-[var(--latch-surface-2)] ${className}`}
+      className={`inline-flex items-center justify-between gap-1 p-1 h-[34px] rounded-xl border border-[var(--latch-border)] bg-[var(--latch-surface-2)] ${className}`}
     >
       {allowGlobal && (
         <button

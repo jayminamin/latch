@@ -19,6 +19,7 @@ import {
   extractDomain,
   formatDisplayUrl,
   formatDurationCompact,
+  resolveRuleMutePause,
   resolveRuleStealth,
 } from '../utils/crypto';
 import { LiquidGlassGate } from './LiquidGlassGate';
@@ -437,7 +438,9 @@ export const ChromeSimulator: React.FC<ChromeSimulatorProps> = ({
                     <Globe className="w-3 h-3 text-[var(--latch-muted)] shrink-0" />
                   )}
                   <span className="truncate">{displayTitle}</span>
-                  {tab.kind === 'media' && tabLock.isLocked && state.settings.muteAndPauseOnLock && (
+                  {tab.kind === 'media' &&
+                    tabLock.isLocked &&
+                    resolveRuleMutePause(tabLock.matchedRule, state.settings) && (
                     <span className="inline-flex shrink-0" aria-label="Muted">
                       <VolumeX className="w-3 h-3 text-[var(--latch-muted)]" />
                     </span>

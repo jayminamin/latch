@@ -1,5 +1,3 @@
-import { getWashedLogoColors } from './crypto';
-
 export interface ZipFileEntry {
   path: string;
   data: string | Uint8Array;
@@ -110,14 +108,12 @@ export function createZipBlob(entries: ZipFileEntry[]): Blob {
   });
 }
 
-const LOCK_ICON_BODY_PATH =
-  'M19,8.424V7A7,7,0,0,0,5,7V8.424A5,5,0,0,0,2,13v6a5.006,5.006,0,0,0,5,5H17a5.006,5.006,0,0,0,5-5V13A5,5,0,0,0,19,8.424ZM7,7A5,5,0,0,1,17,7V8H7ZM20,19a3,3,0,0,1-3,3H7a3,3,0,0,1-3-3V13a3,3,0,0,1,3-3H17a3,3,0,0,1,3,3Z';
-const LOCK_ICON_KEYHOLE_PATH =
-  'M12,14a1,1,0,0,0-1,1v2a1,1,0,0,0,2,0V15A1,1,0,0,0,12,14Z';
+const LOCK_OUTLINE_PATH =
+  'M6.7 10.9H17.3A2.2 2.2 0 0 1 19.5 13.1V17.7A2.2 2.2 0 0 1 17.3 19.9H6.7A2.2 2.2 0 0 1 4.5 17.7V13.1A2.2 2.2 0 0 1 6.7 10.9ZM8.25 10.9V7.85A3.75 3.75 0 0 1 15.75 7.85V10.9';
 
 export async function createExtensionIconPng(
   size: number,
-  accentColor = '#E07A4B'
+  isDarkSurface = false
 ): Promise<Uint8Array> {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -125,25 +121,25 @@ export async function createExtensionIconPng(
   const ctx = canvas.getContext('2d');
   if (!ctx) return new Uint8Array();
 
-  const c = size / 2;
-  const radius = size * 0.495;
-  const { bg, fg } = getWashedLogoColors(accentColor);
+  ctx.clearRect(0, 0, size, size);
 
-  ctx.beginPath();
-  ctx.arc(c, c, radius, 0, Math.PI * 2);
-  ctx.closePath();
-  ctx.fillStyle = bg;
-  ctx.fill();
-
-  const iconBox = size * 0.58;
+  const iconBox = size * 0.9;
   const offset = (size - iconBox) / 2;
   const scale = iconBox / 24;
+  const path = new Path2D(LOCK_OUTLINE_PATH);
   ctx.save();
   ctx.translate(offset, offset);
   ctx.scale(scale, scale);
-  ctx.fillStyle = fg;
-  ctx.fill(new Path2D(LOCK_ICON_BODY_PATH));
-  ctx.fill(new Path2D(LOCK_ICON_KEYHOLE_PATH));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  ctx.strokeStyle = isDarkSurface ? 'rgba(16, 17, 20, 0.58)' : 'rgba(255, 255, 255, 0.65)';
+  ctx.lineWidth = 2.7;
+  ctx.stroke(path);
+
+  ctx.strokeStyle = isDarkSurface ? '#F2ECE4' : '#484C54';
+  ctx.lineWidth = 1.5;
+  ctx.stroke(path);
   ctx.restore();
 
   const blob = await new Promise<Blob | null>((resolve) =>

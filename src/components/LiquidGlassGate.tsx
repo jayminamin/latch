@@ -14,6 +14,7 @@ import {
   getContrastText,
   hexToRgba,
   resolveDarkBgPalette,
+  resolveLightBgPalette,
   verifySecret,
 } from '../utils/crypto';
 import { MinutesInput } from './MinutesInput';
@@ -182,8 +183,10 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
 
   const isDark = appearance.theme === 'dark';
   const darkPalette = resolveDarkBgPalette(appearance.darkBgColor);
+  const lightPalette = resolveLightBgPalette(appearance.lightBgColor);
+  const surfacePalette = isDark ? darkPalette : lightPalette;
   const gateRootStyle: React.CSSProperties = {
-    backgroundColor: isDark ? darkPalette.bg : '#F3F1EC',
+    backgroundColor: surfacePalette.bg,
   };
   const rawLayout = appearance.lockLayout || 'glass-card';
   const layout =
@@ -299,7 +302,8 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
   };
 
   const showDurationPicker =
-    !needsInitialMaster && (mode === 'site' || mode === 'session' || mode === 'extensions');
+    !needsInitialMaster &&
+    (mode === 'site' || mode === 'session' || mode === 'extensions' || mode === 'settings');
   const showHideButton =
     !needsInitialMaster &&
     Boolean(onToggleStealthHide) &&
@@ -634,12 +638,12 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
         <div
           style={{
             ...scaleStyle,
-            backgroundColor: isDark ? hexToRgba(darkPalette.surface, 0.85) : undefined,
+            backgroundColor: hexToRgba(surfacePalette.surface, isDark ? 0.85 : 0.84),
           }}
           className={`relative z-10 w-full max-w-[380px] rounded-[28px] px-7 py-7 border backdrop-blur-2xl ${
             isDark
               ? 'border-[#F2ECE4]/12 shadow-[0_24px_64px_rgba(0,0,0,0.48)]'
-              : 'bg-white/82 border-white shadow-[0_24px_70px_rgba(24,25,28,0.08)]'
+              : 'border-white/80 shadow-[0_24px_70px_rgba(24,25,28,0.08)]'
           } ${shaking ? 'animate-latch-shake' : ''}`}
         >
           <div className="flex items-center justify-between gap-2 mb-4">
@@ -1099,13 +1103,13 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
           } flex flex-col items-center`}
         >
           <div
-            style={isDark ? { backgroundColor: darkPalette.surface } : undefined}
+            style={{ backgroundColor: surfacePalette.surface }}
             className={`w-full rounded-[28px] p-2.5 border flex ${
               desktopLayout ? 'flex-row' : 'flex-col sm:flex-row'
             } items-stretch gap-2.5 transition-all ${
               isDark
                 ? 'border-[#F2ECE4]/12 shadow-[0_28px_72px_rgba(0,0,0,0.48)]'
-                : 'bg-white border-[#E0DDD4] shadow-[0_24px_70px_rgba(24,25,28,0.08)]'
+                : 'border-[#E0DDD4]/90 shadow-[0_24px_70px_rgba(24,25,28,0.08)]'
             } ${shaking ? 'animate-latch-shake' : ''}`}
           >
             <div
@@ -1255,14 +1259,10 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
                     ? 'border-red-500/70 shadow-[0_0_16px_rgba(239,68,68,0.22)] '
                     : isDark
                       ? 'border-[#F2ECE4]/14 focus-within:border-[#F2ECE4]/32 '
-                      : 'border-white '
-                }${
-                  isDark
-                    ? ''
-                    : 'bg-white/75 focus-within:bg-white/92'
+                      : 'border-white/80 '
                 }`,
                 false,
-                isDark ? { backgroundColor: hexToRgba(darkPalette.surface, 0.68) } : undefined
+                { backgroundColor: hexToRgba(surfacePalette.surface, isDark ? 0.68 : 0.78) }
               )}
               {renderUnlockButton()}
               {renderDurationSelector()}
@@ -1316,13 +1316,13 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
         >
           <form
             onSubmit={handleSubmit}
-            style={isDark ? { backgroundColor: hexToRgba(darkPalette.surface, 0.82) } : undefined}
+            style={{ backgroundColor: hexToRgba(surfacePalette.surface, 0.82) }}
             className={`w-full ${desktopLayout ? 'rounded-full' : 'rounded-3xl sm:rounded-full'} p-1.5 backdrop-blur-2xl border transition-all duration-300 ${
               errorGlow
                 ? 'border-red-500/70 shadow-[0_0_18px_rgba(239,68,68,0.24)] '
                 : isDark
                   ? 'border-[#F2ECE4]/14 shadow-[0_24px_64px_rgba(0,0,0,0.48)] '
-                  : 'bg-white/82 border-white shadow-[0_20px_60px_rgba(24,25,28,0.1)] '
+                  : 'border-white/80 shadow-[0_20px_60px_rgba(24,25,28,0.1)] '
             } ${shaking ? 'animate-latch-shake' : ''}`}
           >
             <div className={`flex ${desktopLayout ? 'flex-row' : 'flex-col sm:flex-row'} items-stretch gap-1.5`}>
@@ -1426,7 +1426,7 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
         </div>
 
         <aside
-          style={isDark ? { backgroundColor: hexToRgba(darkPalette.surface, 0.76) } : undefined}
+          style={{ backgroundColor: hexToRgba(surfacePalette.surface, isDark ? 0.76 : 0.80) }}
           className={`relative z-10 ${
             desktopLayout
               ? 'w-[460px] p-10 border-l'
@@ -1434,7 +1434,7 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
           } shrink-0 flex flex-col justify-center backdrop-blur-2xl ${
             isDark
               ? 'border-[#F2ECE4]/12'
-              : 'bg-white/78 border-white'
+              : 'border-white/80'
           }`}
         >
           <form
@@ -1506,11 +1506,11 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
         >
           <form
             onSubmit={handleSubmit}
-            style={isDark ? { backgroundColor: hexToRgba(darkPalette.surface, 0.82) } : undefined}
+            style={{ backgroundColor: hexToRgba(surfacePalette.surface, isDark ? 0.82 : 0.84) }}
             className={`rounded-[26px] ${desktopLayout ? 'p-6' : 'p-5 sm:p-6'} backdrop-blur-2xl border ${
               isDark
                 ? 'border-[#F2ECE4]/12 shadow-[0_24px_64px_rgba(0,0,0,0.45)]'
-                : 'bg-white/84 border-white shadow-[0_20px_60px_rgba(24,25,28,0.1)]'
+                : 'border-white/80 shadow-[0_20px_60px_rgba(24,25,28,0.1)]'
             } ${shaking ? 'animate-latch-shake' : ''}`}
           >
             <h3 className="font-display font-semibold tracking-tight text-lg truncate mb-4">
@@ -1545,13 +1545,13 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
         >
           <form
             onSubmit={handleSubmit}
-            style={isDark ? { backgroundColor: hexToRgba(darkPalette.surface, 0.82) } : undefined}
+            style={{ backgroundColor: hexToRgba(surfacePalette.surface, isDark ? 0.82 : 0.84) }}
             className={`w-full ${
               desktopLayout ? 'rounded-full flex-row items-center' : 'rounded-2xl sm:rounded-full flex-col sm:flex-row sm:items-center'
             } px-5 py-3 backdrop-blur-2xl border flex justify-between gap-3 ${
               isDark
                 ? 'border-[#F2ECE4]/14 shadow-[0_20px_50px_rgba(0,0,0,0.4)]'
-                : 'bg-white/84 border-white shadow-[0_18px_48px_rgba(24,25,28,0.08)]'
+                : 'border-white/80 shadow-[0_18px_48px_rgba(24,25,28,0.08)]'
             } ${shaking ? 'animate-latch-shake' : ''}`}
           >
             <div className="min-w-0 px-1">
@@ -1662,11 +1662,11 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
           className={`${isUnlocking ? 'animate-latch-release' : 'animate-lock-enter'} relative z-10 w-full max-w-[388px] flex flex-col items-center`}
         >
           <div
-            style={isDark ? { backgroundColor: darkPalette.surface } : undefined}
+            style={{ backgroundColor: surfacePalette.surface }}
             className={`w-full rounded-[28px] p-2.5 border transition-all ${
               isDark
                 ? 'border-[#F2ECE4]/12 shadow-[0_24px_64px_rgba(0,0,0,0.48)]'
-                : 'bg-white border-[#E0DDD4] shadow-[0_24px_64px_rgba(24,25,28,0.08)]'
+                : 'border-[#E0DDD4]/90 shadow-[0_24px_64px_rgba(24,25,28,0.08)]'
             } ${shaking ? 'animate-latch-shake' : ''}`}
           >
             <div
@@ -1739,11 +1739,11 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
           }`}
         >
           <div
-            style={isDark ? { backgroundColor: hexToRgba(darkPalette.surface, 0.84) } : undefined}
+            style={{ backgroundColor: hexToRgba(surfacePalette.surface, isDark ? 0.84 : 0.82) }}
             className={`w-full max-w-[384px] min-w-[310px] rounded-[28px] px-7 py-7 text-center transition-all duration-200 ${
               isDark
                 ? 'border border-[#F2ECE4]/12 backdrop-blur-2xl'
-                : 'bg-white/82 border border-white backdrop-blur-2xl'
+                : 'border border-white/80 backdrop-blur-2xl'
             } ${shaking ? 'animate-latch-shake' : ''}`}
           >
             <h2
