@@ -84,7 +84,11 @@ export const ToolbarPopup: React.FC<ToolbarPopupProps> = ({
   }, []);
 
   const hasMaster = isSetupComplete(state.auth);
-  const isExtensionsTab = activeTab.domain.startsWith('chrome://');
+  const isExtensionsTab =
+    activeTab.kind === 'extensions' ||
+    /^(chrome|edge|brave|opera|vivaldi|arc|chromium|comet|thorium|sidekick|whale|browser):\/\//i.test(
+      activeTab.domain
+    );
   const accent = state.appearance.accentColor || '#E07A4B';
   const [c1, c2] = [accent, accent];
 
@@ -194,7 +198,7 @@ export const ToolbarPopup: React.FC<ToolbarPopupProps> = ({
       ? Math.max(0, Math.min(1, clampedRemainingMs / totalTimerMs))
       : 0;
   const isFixedTimer = timerMode === 'fixed';
-  const showCircularTimer = Boolean(isActiveTabLocked || hasActiveTimer || timerMode === 'never');
+  const showCircularTimer = true;
 
   const ringRadius = 36;
   const ringCircumference = 2 * Math.PI * ringRadius;
@@ -233,7 +237,9 @@ export const ToolbarPopup: React.FC<ToolbarPopupProps> = ({
       ? isFixedTimer
         ? `Fixed countdown · ${timerTotalMinutes} min total`
         : `Resets while active · ${timerTotalMinutes} min limit`
-      : 'Stays open until locked or closed';
+      : timerMode === 'never'
+        ? 'Stays open until locked or closed'
+        : 'Use Lock this tab only to lock';
 
   const statusText = isActiveTabLocked
     ? 'Locked'
@@ -260,7 +266,9 @@ export const ToolbarPopup: React.FC<ToolbarPopupProps> = ({
             ? 'Site rule · Password required'
             : 'Session lock · Password required'
     : isExtensionsTab
-      ? 'Access guard · Unlocked'
+      ? state.settings.guardExtensionsPage
+        ? 'Access guard · Unlocked'
+        : 'Browser page · Native'
       : matchedRule
         ? 'Rule unlocked · Re-locks on close'
         : 'Active tab · Unprotected';
@@ -516,9 +524,13 @@ export const ToolbarPopup: React.FC<ToolbarPopupProps> = ({
                           <span className="text-[13px] font-semibold leading-none text-[var(--latch-text)]">
                             Off
                           </span>
-                          <span className="text-[9.5px] font-medium text-[var(--latch-muted)] mt-1 leading-none">
-                            {isActiveTabLocked ? 'Paused' : 'Session'}
-                          </span>
+                            <span className="text-[9.5px] font-medium text-[var(--latch-muted)] mt-1 leading-none">
+                              {isActiveTabLocked
+                                ? 'Paused'
+                                : timerMode === 'never'
+                                  ? 'Session'
+                                  : 'Open'}
+                            </span>
                         </>
                       )}
                     </div>
@@ -584,7 +596,7 @@ export const ToolbarPopup: React.FC<ToolbarPopupProps> = ({
               </button>
             )}
 
-            {!isActiveTabLocked && !isExtensionsTab && (
+            {!isActiveTabLocked && (
               <button
                 type="button"
                 onClick={() => {

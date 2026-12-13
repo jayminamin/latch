@@ -29,8 +29,12 @@ export async function verifySecret(
 export function extractDomain(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) return '';
-  if (trimmed.startsWith('chrome://')) {
-    return trimmed.replace('chrome://', '').split('/')[0] || 'chrome';
+  if (
+    !trimmed.startsWith('http://') &&
+    !trimmed.startsWith('https://') &&
+    /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
+  ) {
+    return trimmed.replace(/^[a-z0-9+.-]+:\/\//i, '').split('/')[0] || 'browser';
   }
   try {
     const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;

@@ -589,8 +589,8 @@ export const ChromeSimulator: React.FC<ChromeSimulatorProps> = ({
           {state.profileLocked ? (
             <LiquidGlassGate
               coverOnly
-              targetLabel="Chrome Profile"
-              domain="Chrome Profile"
+              targetLabel="Browser Profile"
+              domain="Browser Profile"
               mode="profile"
               appearance={state.appearance}
               matchedRule={null}
@@ -685,8 +685,8 @@ export const ChromeSimulator: React.FC<ChromeSimulatorProps> = ({
               <div className="flex-1 min-h-0 overflow-y-auto">
                 <LiquidGlassGate
                   compact
-                  targetLabel="Chrome Profile"
-                  domain="Chrome Profile"
+                  targetLabel="Browser Profile"
+                  domain="Browser Profile"
                   mode="profile"
                   appearance={state.appearance}
                   matchedRule={null}

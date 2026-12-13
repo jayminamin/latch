@@ -20,7 +20,7 @@ const LAYERS: {
     subtitle: 'Browser events + lightweight page heartbeat',
     files: 'activity.js · background.js',
     detail:
-      'Monitors tab creation, URL navigation, window focus, Chrome startup, OS sleep/screen-lock state (chrome.idle), and real user activity (scroll, pointer, keyboard, or active media playback).',
+      'Monitors tab creation, URL navigation, window focus, browser startup, OS sleep/screen-lock state (chrome.idle), and real user activity (scroll, pointer, keyboard, or active media playback).',
     points: [
       'Detects matching domain, wildcard (*.domain.com), or URL path rules',
       'Honors Always Open exceptions (e.g. music.youtube.com or /messages)',
@@ -35,7 +35,7 @@ const LAYERS: {
     subtitle: 'Immediate media pause & multi-window control',
     files: 'background.js · chrome.scripting',
     detail:
-      'Before redirecting a tab to the lock screen, Latch executes a frame-wide suspension script and checks whether Profile Lock, Settings Lock, or chrome://extensions Admin Guard is triggered.',
+      'Before redirecting a tab to the lock screen, Latch executes a frame-wide suspension script and checks whether Profile Lock, Settings Lock, or the Extensions page Admin Guard is triggered.',
     points: [
       'Halts page load via window.stop() and cancels speechSynthesis',
       'Pauses HTML5 video/audio, stops MediaStream tracks, and mutes the tab',
@@ -87,7 +87,7 @@ export const LatchArchitectureDiagram: React.FC = () => {
             Inside Latch: 4-Stage Local Protection Pipeline
           </h3>
           <p className="text-xs text-[var(--latch-muted)] mt-0.5">
-            Select any stage below to inspect how Chrome APIs, tab suspension, and local hashing work together.
+            Select any stage below to inspect how extension APIs, tab suspension, and local hashing work together.
           </p>
         </div>
         <span className="text-xs text-[var(--latch-muted)] tabular-nums whitespace-nowrap">

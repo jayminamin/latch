@@ -442,7 +442,7 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
   }[] = [
     {
       id: 'profile',
-      title: 'Lock Chrome profile on startup',
+      title: 'Lock browser profile on startup',
       subtitle: `${
         profileAuthType === 'custom-pin'
           ? hasProfilePin
@@ -1031,7 +1031,7 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
 
             <div className="flex items-center justify-between gap-3 min-w-0">
               <span>Hide title &amp; domain</span>
-              <HoverTip tip={`Hides this site's Chrome tab title behind "Locked Tab" and shows "Protected Tab" on lock screens and in the popup.`} align="right">
+              <HoverTip tip={`Hides this site's browser tab title behind "Locked Tab" and shows "Protected Tab" on lock screens and in the popup.`} align="right">
                 <LatchSelect<RuleStealthMode>
                   value={stealthMode}
                   options={[

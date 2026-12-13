@@ -99,36 +99,72 @@ export const ThematicColorPicker: React.FC<ThematicColorPickerProps> = ({
     openAbove: boolean;
   }>({ top: 0, left: 0, openAbove: false });
   const hsvRef = useRef(hsv);
+  const lastEmittedHexRef = useRef<string | null>(null);
+  const openAboveRef = useRef<boolean | null>(null);
+  const isDraggingPadRef = useRef(false);
+  const alignRef = useRef(align);
+  const isAutoRef = useRef(isAuto);
+  const hasExtraButtonsRef = useRef({
+    theme: Boolean(onSelectThemeColor),
+    reset: Boolean(onResetAuto),
+  });
+  alignRef.current = align;
+  isAutoRef.current = isAuto;
+  hasExtraButtonsRef.current = {
+    theme: Boolean(onSelectThemeColor),
+    reset: Boolean(onResetAuto),
+  };
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const padRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const parsed = hexToHsv(color);
-    hsvRef.current = parsed;
-    setHsv(parsed);
-    setHexDraft(color.toUpperCase());
+    const upper = color.toUpperCase();
+    setHexDraft(upper);
+    if (lastEmittedHexRef.current === upper) {
+      lastEmittedHexRef.current = null;
+      return;
+    }
+    lastEmittedHexRef.current = null;
+    const parsed = hexToHsv(upper);
+    const nextHsv = parsed.s === 0 ? { ...parsed, h: hsvRef.current.h } : parsed;
+    hsvRef.current = nextHsv;
+    setHsv(nextHsv);
   }, [color]);
 
-  const updatePopoverPosition = useCallback(() => {
+  const updatePopoverPosition = useCallback((lockDirection = false) => {
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
     const popWidth = 240;
-    const extraButtons = (onSelectThemeColor ? 1 : 0) + (onResetAuto && !isAuto ? 1 : 0);
+    const extraButtons =
+      (hasExtraButtonsRef.current.theme ? 1 : 0) +
+      (hasExtraButtonsRef.current.reset && !isAutoRef.current ? 1 : 0);
     const estHeight = 264 + extraButtons * 40;
-    const rawLeft = align === 'left' ? rect.left : rect.right - popWidth;
+    const rawLeft = alignRef.current === 'left' ? rect.left : rect.right - popWidth;
     const left = Math.max(12, Math.min(window.innerWidth - popWidth - 12, rawLeft));
     const spaceBelow = window.innerHeight - rect.bottom - 12;
     const spaceAbove = rect.top - 12;
-    const openAbove = spaceBelow < estHeight && spaceAbove > spaceBelow;
-    const top = openAbove ? Math.max(12, rect.top - 10) : Math.min(window.innerHeight - 24, rect.bottom + 10);
+    const computedOpenAbove = spaceBelow < estHeight && spaceAbove > spaceBelow;
+    const openAbove =
+      lockDirection && openAboveRef.current !== null ? openAboveRef.current : computedOpenAbove;
+    if (!lockDirection || openAboveRef.current === null) {
+      openAboveRef.current = openAbove;
+    }
+    const top = openAbove
+      ? Math.max(12, rect.top - 10)
+      : Math.min(window.innerHeight - 24, rect.bottom + 10);
     setPopoverPos({ top, left, openAbove });
-  }, [align, isAuto, onResetAuto, onSelectThemeColor]);
+  }, []);
 
   useEffect(() => {
-    if (!open) return;
-    updatePopoverPosition();
+    if (!open) {
+      openAboveRef.current = null;
+      isDraggingPadRef.current = false;
+      return;
+    }
+    updatePopoverPosition(true);
     const onDocClick = (e: MouseEvent) => {
       const target = e.target as Node;
       if (
@@ -142,7 +178,7 @@ export const ThematicColorPicker: React.FC<ThematicColorPickerProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
-    const onReposition = () => updatePopoverPosition();
+    const onReposition = () => updatePopoverPosition(true);
     document.addEventListener('mousedown', onDocClick);
     document.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onReposition, true);
@@ -157,7 +193,8 @@ export const ThematicColorPicker: React.FC<ThematicColorPickerProps> = ({
 
   const handleToggle = () => {
     if (!open) {
-      updatePopoverPosition();
+      openAboveRef.current = null;
+      updatePopoverPosition(false);
     }
     setOpen((o) => !o);
   };
@@ -165,24 +202,43 @@ export const ThematicColorPicker: React.FC<ThematicColorPickerProps> = ({
   const updateFromPad = (clientX: number, clientY: number) => {
     if (!padRef.current) return;
     const rect = padRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const s = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
     const v = Math.max(0, Math.min(100, (1 - (clientY - rect.top) / rect.height) * 100));
     const nextHsv = { h: hsvRef.current.h, s: Math.round(s), v: Math.round(v) };
     hsvRef.current = nextHsv;
     setHsv(nextHsv);
     const nextHex = hsvToHex(nextHsv.h, nextHsv.s, nextHsv.v);
+    lastEmittedHexRef.current = nextHex;
     setHexDraft(nextHex);
     onChange(nextHex);
   };
 
   const handlePadPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    isDraggingPadRef.current = true;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore capture errors on synthetic events
+    }
     updateFromPad(e.clientX, e.clientY);
   };
 
   const handlePadPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.buttons !== 1) return;
+    if (!isDraggingPadRef.current && (e.buttons & 1) !== 1) return;
     updateFromPad(e.clientX, e.clientY);
+  };
+
+  const handlePadPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    isDraggingPadRef.current = false;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
   };
 
   const handleHueChange = (nextHue: number) => {
@@ -190,6 +246,7 @@ export const ThematicColorPicker: React.FC<ThematicColorPickerProps> = ({
     hsvRef.current = nextHsv;
     setHsv(nextHsv);
     const nextHex = hsvToHex(nextHsv.h, nextHsv.s, nextHsv.v);
+    lastEmittedHexRef.current = nextHex;
     setHexDraft(nextHex);
     onChange(nextHex);
   };
@@ -199,8 +256,10 @@ export const ThematicColorPicker: React.FC<ThematicColorPickerProps> = ({
     setHexDraft(upper);
     if (/^#[0-9A-F]{6}$/.test(upper)) {
       const parsed = hexToHsv(upper);
-      hsvRef.current = parsed;
-      setHsv(parsed);
+      const nextHsv = parsed.s === 0 ? { ...parsed, h: hsvRef.current.h } : parsed;
+      hsvRef.current = nextHsv;
+      setHsv(nextHsv);
+      lastEmittedHexRef.current = upper;
       onChange(upper);
     }
   };
@@ -280,6 +339,7 @@ export const ThematicColorPicker: React.FC<ThematicColorPickerProps> = ({
         createPortal(
           <div
             ref={popoverRef}
+            onMouseDown={(e) => e.stopPropagation()}
             style={{
               position: 'fixed',
               top: popoverPos.top,
@@ -293,7 +353,9 @@ export const ThematicColorPicker: React.FC<ThematicColorPickerProps> = ({
               ref={padRef}
               onPointerDown={handlePadPointerDown}
               onPointerMove={handlePadPointerMove}
-              className="relative w-full h-32 rounded-xl overflow-hidden cursor-crosshair select-none border border-[var(--latch-border)]"
+              onPointerUp={handlePadPointerUp}
+              onPointerCancel={handlePadPointerUp}
+              className="relative w-full h-32 rounded-xl overflow-hidden cursor-crosshair select-none touch-none border border-[var(--latch-border)]"
               style={{ backgroundColor: huePureHex }}
             >
               <div

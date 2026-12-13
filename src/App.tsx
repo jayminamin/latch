@@ -6,7 +6,6 @@ import {
   Download,
   Globe,
   Laptop,
-  Lock,
   Palette,
   Shield,
 } from 'lucide-react';
@@ -70,7 +69,7 @@ const DOCK_ITEMS: { id: ConsoleSection; label: string; tip: string; icon: typeof
   { id: 'security', label: 'Security', tip: 'Inactivity defaults, access guards, password & recovery', icon: Shield },
   { id: 'appearance', label: 'Theme', tip: 'Customize theme, clock, layout, accent color & glow', icon: Palette },
   { id: 'how-it-works', label: 'Help', tip: 'Setup guide, Backup & Restore, OS lock & feature reference', icon: BookOpen },
-  { id: 'export', label: 'Export', tip: 'Inspect and download the Chrome extension (.zip)', icon: Download },
+  { id: 'export', label: 'Export', tip: 'Inspect and download the browser extension (.zip)', icon: Download },
 ];
 
 function getSettingsPatternStyle(
@@ -669,6 +668,37 @@ export default function App() {
         };
       }
 
+      if (tab.isManuallyLocked) {
+        const matchedManualRule =
+          tab.kind === 'extensions'
+            ? null
+            : state.rules.find((r) => r.enabled && doesRuleMatchUrl(tab.url, r)) || null;
+        const cfgTabMins = matchedManualRule
+          ? resolveEffectiveIdleMinutes(
+              matchedManualRule.inactivityMinutes,
+              state.settings.globalIdleMinutes
+            )
+          : state.settings.globalIdleMinutes > 0
+            ? state.settings.globalIdleMinutes
+            : 0;
+        return {
+          isLocked: true,
+          mode: 'tab',
+          matchedRule: matchedManualRule,
+          grantKey: matchedManualRule
+            ? getEffectiveRuleGrantKey(
+                matchedManualRule.id,
+                tab.id,
+                state.settings.lockNewTabsForRules
+              )
+            : `tab:${tab.id}`,
+          expiresInMs: null,
+          activeGrantOverride: null,
+          timerTotalMinutes: cfgTabMins > 0 ? cfgTabMins : null,
+          timerMode: cfgTabMins > 0 ? 'inactivity' : 'never',
+        };
+      }
+
       if (tab.kind === 'extensions') {
         if (state.settings.guardExtensionsPage && state.auth.masterHash) {
           const grant = state.unlockGrants['extensions-guard'];
@@ -726,33 +756,6 @@ export default function App() {
 
       const matchedRule =
         state.rules.find((r) => r.enabled && doesRuleMatchUrl(tab.url, r)) || null;
-
-      if (tab.isManuallyLocked) {
-        const cfgTabMins = matchedRule
-          ? resolveEffectiveIdleMinutes(
-              matchedRule.inactivityMinutes,
-              state.settings.globalIdleMinutes
-            )
-          : state.settings.globalIdleMinutes > 0
-            ? state.settings.globalIdleMinutes
-            : 0;
-        return {
-          isLocked: true,
-          mode: 'tab',
-          matchedRule,
-          grantKey: matchedRule
-            ? getEffectiveRuleGrantKey(
-                matchedRule.id,
-                tab.id,
-                state.settings.lockNewTabsForRules
-              )
-            : `tab:${tab.id}`,
-          expiresInMs: null,
-          activeGrantOverride: null,
-          timerTotalMinutes: cfgTabMins > 0 ? cfgTabMins : null,
-          timerMode: cfgTabMins > 0 ? 'inactivity' : 'never',
-        };
-      }
 
       const needsLock = Boolean(
         state.sessionLocked || (matchedRule && matchedRule.enabled)
@@ -1805,10 +1808,22 @@ export default function App() {
           <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-24px)] flex items-center justify-center gap-2.5 flex-wrap md:flex-nowrap">
             <nav aria-label="Workspace navigation" className="max-w-full">
               <div className="flex items-center gap-0.5 p-1.5 rounded-full border border-[var(--latch-border)] bg-[var(--latch-surface)]/88 backdrop-blur-2xl shadow-[0_18px_48px_rgba(0,0,0,0.28)] overflow-x-auto sm:overflow-visible no-scrollbar">
-                <div className="flex items-center justify-center px-1.5 shrink-0" aria-hidden="true">
-                  <LatchLogo size={24} />
-                </div>
-                <span className="h-5 w-px bg-[var(--latch-border)] ml-1 mr-1.5 shrink-0" aria-hidden="true" />
+                {!isSettingsLocked && setupComplete ? (
+                  <button
+                    type="button"
+                    onClick={handleLockSettingsNow}
+                    title="Lock extension settings now"
+                    aria-label="Lock extension settings now"
+                    className="inline-flex items-center justify-center w-8 h-8 rounded-full text-[var(--latch-muted)] hover:text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] transition-colors cursor-pointer shrink-0"
+                  >
+                    <LatchLogo size={18} color="currentColor" />
+                  </button>
+                ) : (
+                  <div className="flex items-center justify-center w-8 h-8 text-[var(--latch-muted)] shrink-0" aria-hidden="true">
+                    <LatchLogo size={18} color="currentColor" />
+                  </div>
+                )}
+                <span className="h-5 w-px bg-[var(--latch-border)] mx-1 shrink-0" aria-hidden="true" />
 
             {DOCK_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -1836,20 +1851,6 @@ export default function App() {
                 </button>
               );
             })}
-
-            {!isSettingsLocked && setupComplete && (
-              <>
-                <span className="h-5 w-px bg-[var(--latch-border)] mx-1 shrink-0" aria-hidden="true" />
-                <button
-                  type="button"
-                  onClick={handleLockSettingsNow}
-                  aria-label="Lock extension settings now"
-                  className="inline-flex items-center justify-center p-2 rounded-full text-[var(--latch-muted)] hover:text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] transition-colors cursor-pointer shrink-0"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                </button>
-              </>
-            )}
           </div>
         </nav>
 

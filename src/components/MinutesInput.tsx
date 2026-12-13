@@ -23,6 +23,8 @@ export const MinutesInput: React.FC<MinutesInputProps> = ({
   className = '',
 }) => {
   const [draft, setDraft] = useState(String(value));
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const editedWhileFocusedRef = useRef(false);
 
   useEffect(() => {
     setDraft(String(value));
@@ -47,6 +49,9 @@ export const MinutesInput: React.FC<MinutesInputProps> = ({
     const base = parseInt(draft, 10);
     const current = Number.isNaN(base) ? value : base;
     const next = clampMinutes(current + delta);
+    if (inputRef.current && document.activeElement === inputRef.current) {
+      editedWhileFocusedRef.current = true;
+    }
     setDraft(String(next));
     onChange(next);
   };
@@ -67,9 +72,20 @@ export const MinutesInput: React.FC<MinutesInputProps> = ({
 
   return (
     <div
+      onMouseLeave={() => {
+        if (
+          stealthUntilHover &&
+          editedWhileFocusedRef.current &&
+          inputRef.current &&
+          document.activeElement === inputRef.current
+        ) {
+          inputRef.current.blur();
+        }
+      }}
       className={`group/min-inp inline-flex items-center rounded-lg border transition-all duration-150 overflow-hidden ${containerToneClass} ${className}`}
     >
       <input
+        ref={inputRef}
         type="text"
         inputMode="numeric"
         value={draft}
@@ -79,7 +95,11 @@ export const MinutesInput: React.FC<MinutesInputProps> = ({
             ? { width: `${Math.max(1.05, digitChars + 0.05)}ch` }
             : undefined
         }
+        onFocus={() => {
+          editedWhileFocusedRef.current = false;
+        }}
         onChange={(e) => {
+          editedWhileFocusedRef.current = true;
           const cleaned = e.target.value.replace(/[^\d]/g, '');
           setDraft(cleaned);
           const parsed = parseInt(cleaned, 10);
@@ -87,7 +107,10 @@ export const MinutesInput: React.FC<MinutesInputProps> = ({
             onChange(clampMinutes(parsed));
           }
         }}
-        onBlur={() => commitValue(draft)}
+        onBlur={() => {
+          editedWhileFocusedRef.current = false;
+          commitValue(draft);
+        }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowUp') {
             e.preventDefault();
@@ -117,6 +140,7 @@ export const MinutesInput: React.FC<MinutesInputProps> = ({
           type="button"
           tabIndex={-1}
           aria-label="Increase minutes"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => handleStep(1)}
           className="flex items-center justify-center w-3.5 h-2.5 text-inherit opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
         >
@@ -126,6 +150,7 @@ export const MinutesInput: React.FC<MinutesInputProps> = ({
           type="button"
           tabIndex={-1}
           aria-label="Decrease minutes"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => handleStep(-1)}
           className="flex items-center justify-center w-3.5 h-2.5 text-inherit opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
         >

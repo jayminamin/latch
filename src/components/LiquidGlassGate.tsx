@@ -210,7 +210,10 @@ export const LiquidGlassGate: React.FC<LiquidGlassGateProps> = ({
     usesGuardCustomPin || (matchedRule?.authType === 'custom-pin' && matchedRule.pinHash)
   );
   const isSiteSpecific =
-    (mode === 'site' || mode === 'tab' || mode === 'session') && !domain.startsWith('chrome://');
+    (mode === 'site' || mode === 'tab' || mode === 'session') &&
+    !/^(chrome|edge|brave|opera|vivaldi|arc|chromium|comet|thorium|sidekick|whale|browser|devtools):/i.test(
+      domain
+    );
   const accent = appearance.accentColor || '#E07A4B';
   const [primaryColor, secondaryColor] = appearance.useAccentOnly
     ? [accent, accent]

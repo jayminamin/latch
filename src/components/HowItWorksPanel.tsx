@@ -41,19 +41,19 @@ const USER_GUIDE_STEPS = [
   {
     num: 'Step 02',
     title: 'Enable or add websites & guards in Rules & Passwords',
-    desc: 'All example rules (such as mail.google.com and youtube.com) start turned off by default. Flip any rule on or add your own with a site color right from the input bar, and configure Access Guards (Profile Lock, Extension Settings, and chrome://extensions) with custom passwords, timers, or colors.',
+    desc: 'All example rules (such as mail.google.com and youtube.com) start turned off by default. Flip any rule on or add your own with a site color right from the input bar, and configure Access Guards (Profile Lock, Extension Settings, and your browser’s Extensions page) with custom passwords, timers, or colors.',
     icon: Globe,
   },
   {
     num: 'Step 03',
-    title: 'Lock tabs or your entire Chrome profile',
-    desc: 'Click the Latch toolbar icon to Lock this tab only, Lock All (Alt+Shift+L), or Lock Profile. Enable Lock Chrome profile on startup in Security or Rules & Passwords to open a standalone password window and suspend all main windows whenever the profile launches.',
+    title: 'Lock tabs or your entire browser profile',
+    desc: 'Click the Latch toolbar icon to Lock this tab only, Lock All (Alt+Shift+L), or Lock Profile. Enable Lock browser profile on startup in Security or Rules & Passwords to open a standalone password window and suspend all main windows whenever the profile launches.',
     icon: Lock,
   },
   {
     num: 'Step 04',
     title: 'Enable OS-Level Removal Lock',
-    desc: 'Pack Latch as a .crx, download update.xml plus your Windows, macOS, or Linux policy from Security, and follow the setup & verification steps below so Chrome locks the Remove and Disable controls.',
+    desc: 'Pack Latch as a .crx, download update.xml plus your browser’s Windows, macOS, or Linux policy from Security, and follow the setup & verification steps below so your browser locks the Remove and Disable controls.',
     icon: ShieldAlert,
   },
   {
@@ -133,7 +133,7 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
           <div>
             <h2 className="font-display font-semibold text-base">Help</h2>
             <p className="text-xs text-[var(--latch-muted)] mt-0.5">
-              Step-by-step instructions to configure rules, enforce OS-level protection, and understand every Latch setting.
+              Step-by-step instructions to configure rules, enforce OS-level protection, and understand every Latch setting across Chromium browsers.
             </p>
           </div>
         </div>
@@ -213,7 +213,7 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
             OS-Level Extension Removal Lock Instructions
           </h3>
           <p className="leading-relaxed">
-            Chrome only allows <strong className="text-[var(--latch-text)] font-medium">force_installed</strong> policy locking for packed <strong className="text-[var(--latch-text)] font-medium">.crx</strong> extensions with an <strong className="text-[var(--latch-text)] font-medium">update_url</strong> (unpacked Developer Mode folders cannot be force-locked by Chrome policies). Export a backup above first, then follow these steps:
+            Chromium browsers only allow <strong className="text-[var(--latch-text)] font-medium">force_installed</strong> policy locking for packed <strong className="text-[var(--latch-text)] font-medium">.crx</strong> extensions with an <strong className="text-[var(--latch-text)] font-medium">update_url</strong> (unpacked Developer Mode folders cannot be force-locked by browser policies). Export a backup above first, then follow these steps:
           </p>
         </div>
 
@@ -223,15 +223,15 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
           </div>
           <div>
             <strong className="text-[var(--latch-text)] font-medium">1. Pack extension:</strong>{' '}
-            Open <span className="text-[var(--latch-text)]">chrome://extensions</span>, enable Developer mode, click <strong className="text-[var(--latch-text)] font-medium">Pack extension</strong>, select your Latch folder, and generate <strong className="text-[var(--latch-text)] font-medium">latch.crx</strong> + key file. Drop <strong className="text-[var(--latch-text)] font-medium">latch.crx</strong> into Chrome temporarily to copy its exact packed <strong className="text-[var(--latch-text)] font-medium">Extension ID</strong>.
+            Open your browser&rsquo;s Extensions page (e.g. <span className="text-[var(--latch-text)]">chrome://extensions</span>, <span className="text-[var(--latch-text)]">edge://extensions</span>, or <span className="text-[var(--latch-text)]">brave://extensions</span>), enable Developer mode, click <strong className="text-[var(--latch-text)] font-medium">Pack extension</strong>, select your Latch folder, and generate <strong className="text-[var(--latch-text)] font-medium">latch.crx</strong> + key file. Drop <strong className="text-[var(--latch-text)] font-medium">latch.crx</strong> into the Extensions page temporarily to copy its exact packed <strong className="text-[var(--latch-text)] font-medium">Extension ID</strong>.
           </div>
           <div>
             <strong className="text-[var(--latch-text)] font-medium">2. Serve .crx &amp; update.xml:</strong>{' '}
-            In <strong className="text-[var(--latch-text)] font-medium">Security</strong>, paste that Extension ID, download <strong className="text-[var(--latch-text)] font-medium">update.xml</strong>, and place both <strong className="text-[var(--latch-text)] font-medium">latch.crx</strong> and <strong className="text-[var(--latch-text)] font-medium">update.xml</strong> in a local folder served by a background localhost server (e.g. <span className="text-[var(--latch-text)]">python3 -m http.server 8787</span>) matching your Update XML URL.
+            In <strong className="text-[var(--latch-text)] font-medium">Security</strong>, select your Chromium browser, paste that Extension ID, download <strong className="text-[var(--latch-text)] font-medium">update.xml</strong>, and place both <strong className="text-[var(--latch-text)] font-medium">latch.crx</strong> and <strong className="text-[var(--latch-text)] font-medium">update.xml</strong> in a local folder served by a background localhost server (e.g. <span className="text-[var(--latch-text)]">python3 -m http.server 8787</span>) matching your Update XML URL.
           </div>
           <div>
             <strong className="text-[var(--latch-text)] font-medium">3. Confirm it applied:</strong>{' '}
-            After installing your OS policy below and completely restarting Chrome, open <span className="text-[var(--latch-text)]">chrome://policy</span>, verify <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> appears with status <strong className="text-[var(--latch-text)] font-medium">OK</strong>, and check <span className="text-[var(--latch-text)]">chrome://extensions</span> &mdash; Latch will show &ldquo;Installed by your organization&rdquo; with <strong className="text-[var(--latch-text)] font-medium">Remove</strong> and the disable toggle locked gray. Finally, restore your .json backup above!
+            After installing your OS policy below and completely restarting your browser, open your browser&rsquo;s policy page (e.g. <span className="text-[var(--latch-text)]">chrome://policy</span> or <span className="text-[var(--latch-text)]">edge://policy</span>), verify <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> appears with status <strong className="text-[var(--latch-text)] font-medium">OK</strong>, and check the Extensions page &mdash; Latch will show &ldquo;Installed by your organization&rdquo; with <strong className="text-[var(--latch-text)] font-medium">Remove</strong> and the disable toggle locked gray. Finally, restore your .json backup above!
           </div>
         </div>
 
@@ -242,15 +242,15 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
             </div>
             <div>
               <strong className="text-[var(--latch-text)] font-medium">Windows:</strong>{' '}
-              Download <strong className="text-[var(--latch-text)] font-medium">latch-windows-policy.reg</strong> from Security, double-click it to merge into Registry Editor as Administrator, then fully restart Chrome (quit tray icon too).
+              Pick your browser in <strong className="text-[var(--latch-text)] font-medium">Security</strong>, download the <strong className="text-[var(--latch-text)] font-medium">.reg</strong> file, double-click it to merge into Registry Editor as Administrator, then fully restart your browser (quit tray icon too).
             </div>
             <div>
               <strong className="text-[var(--latch-text)] font-medium">macOS:</strong>{' '}
-              Download <strong className="text-[var(--latch-text)] font-medium">com.google.Chrome.plist</strong> from Security, copy it to <span className="text-[var(--latch-text)]">/Library/Managed Preferences/com.google.Chrome.plist</span> via <span className="text-[var(--latch-text)]">sudo cp</span> with root ownership (<span className="text-[var(--latch-text)]">sudo chown root:wheel</span>, <span className="text-[var(--latch-text)]">chmod 644</span>), then quit and reopen Chrome (or click Reload Policies on <span className="text-[var(--latch-text)]">chrome://policy</span>).
+              Download your browser&rsquo;s <strong className="text-[var(--latch-text)] font-medium">.plist</strong> from Security (e.g. <span className="text-[var(--latch-text)]">com.google.Chrome.plist</span>, <span className="text-[var(--latch-text)]">com.microsoft.Edge.plist</span>, or <span className="text-[var(--latch-text)]">com.brave.Browser.plist</span>), copy it to <span className="text-[var(--latch-text)]">/Library/Managed Preferences/</span> via <span className="text-[var(--latch-text)]">sudo cp</span> with root ownership (<span className="text-[var(--latch-text)]">sudo chown root:wheel</span>, <span className="text-[var(--latch-text)]">chmod 644</span>), then quit and reopen the browser.
             </div>
             <div>
               <strong className="text-[var(--latch-text)] font-medium">Linux:</strong>{' '}
-              Run <span className="text-[var(--latch-text)]">sudo mkdir -p /etc/opt/chrome/policies/managed</span>, copy <strong className="text-[var(--latch-text)] font-medium">latch-linux-policy.json</strong> into it, and restart Chrome.
+              Copy the downloaded <strong className="text-[var(--latch-text)] font-medium">policies.json</strong> file into your browser&rsquo;s managed policy directory (e.g. <span className="text-[var(--latch-text)]">/etc/opt/chrome/policies/managed</span>, <span className="text-[var(--latch-text)]">/etc/opt/edge/policies/managed</span>, or <span className="text-[var(--latch-text)]">/etc/brave/policies/managed</span>) and restart your browser.
             </div>
           </div>
 
@@ -260,15 +260,15 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
             </div>
             <div>
               <strong className="text-[var(--latch-text)] font-medium">Windows:</strong>{' '}
-              Open Registry Editor (<span className="text-[var(--latch-text)]">regedit</span>) as Administrator, navigate to <span className="text-[var(--latch-text)]">HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome</span>, delete the <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> value, and restart Chrome.
+              Open Registry Editor (<span className="text-[var(--latch-text)]">regedit</span>) as Administrator, navigate to your browser&rsquo;s policy key under <span className="text-[var(--latch-text)]">HKEY_LOCAL_MACHINE\SOFTWARE\Policies\</span>, delete the <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> value, and restart your browser.
             </div>
             <div>
               <strong className="text-[var(--latch-text)] font-medium">macOS:</strong>{' '}
-              Run <span className="text-[var(--latch-text)]">sudo rm &ldquo;/Library/Managed Preferences/com.google.Chrome.plist&rdquo;</span> in Terminal and restart Chrome.
+              Remove the matching <span className="text-[var(--latch-text)]">.plist</span> file from <span className="text-[var(--latch-text)]">/Library/Managed Preferences/</span> with <span className="text-[var(--latch-text)]">sudo rm</span> in Terminal and restart your browser.
             </div>
             <div>
               <strong className="text-[var(--latch-text)] font-medium">Linux:</strong>{' '}
-              Remove the policy file with <span className="text-[var(--latch-text)]">sudo rm /etc/opt/chrome/policies/managed/latch-linux-policy.json</span> and restart Chrome.
+              Remove the policy JSON file from your browser&rsquo;s <span className="text-[var(--latch-text)]">policies/managed</span> folder with <span className="text-[var(--latch-text)]">sudo rm</span> and restart your browser.
             </div>
           </div>
         </div>
@@ -280,7 +280,7 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
           Updating Latch Without Creating a Duplicate Extension
         </h3>
         <p className="leading-relaxed">
-          Chrome derives an unpacked extension&rsquo;s ID from its folder location on disk. Extracting an update into a brand-new folder and clicking &ldquo;Load unpacked&rdquo; registers a separate extension with empty storage. To update cleanly while keeping all your passwords, rules, and theme intact:
+          Chromium browsers derive an unpacked extension&rsquo;s ID from its folder location on disk. Extracting an update into a brand-new folder and clicking &ldquo;Load unpacked&rdquo; registers a separate extension with empty storage. To update cleanly while keeping all your passwords, rules, and theme intact:
         </p>
         <div className="rounded-xl bg-[var(--latch-surface-2)]/70 p-4 space-y-2 leading-relaxed">
           <div>
@@ -289,10 +289,10 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
           </div>
           <div>
             <strong className="text-[var(--latch-text)] font-medium">2. Reload instead of Load unpacked:</strong>{' '}
-            Open <span className="text-[var(--latch-text)]">chrome://extensions</span> and click the <strong className="text-[var(--latch-text)] font-medium">Reload (&#8635;)</strong> icon on your existing Latch card. Chrome preserves the exact Extension ID and all saved data.
+            Open your browser&rsquo;s Extensions page and click the <strong className="text-[var(--latch-text)] font-medium">Reload (&#8635;)</strong> icon on your existing Latch card. Your browser preserves the exact Extension ID and all saved data.
           </div>
           <div>
-            <strong className="text-[var(--latch-text)] font-medium">3. Moving folders or computers:</strong>{' '}
+            <strong className="text-[var(--latch-text)] font-medium">3. Moving folders or browsers:</strong>{' '}
             Use <strong className="text-[var(--latch-text)] font-medium">Backup &amp; Restore</strong> right above to export your setup to a .json file and import it into any fresh install in one click.
           </div>
         </div>
@@ -320,13 +320,13 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
         <div className="px-6 py-4 space-y-1">
           <div className="text-sm font-medium">Forgot Master Password &amp; Recovery Questions (OS lock not installed)</div>
           <p className="text-xs text-[var(--latch-muted)] leading-relaxed">
-            Open chrome://extensions and click Remove on Latch to wipe all local hashes and rules, then reinstall the extension to start fresh. If Admin Guard blocks chrome://extensions, use a secondary Chrome profile to manage extensions, or remove the extension folder on disk and restart Chrome.
+            Open your browser&rsquo;s Extensions page and click Remove on Latch to wipe all local hashes and rules, then reinstall the extension to start fresh. If Admin Guard blocks the Extensions page, use a secondary browser profile to manage extensions, or remove the extension folder on disk and restart your browser.
           </p>
         </div>
         <div className="px-6 py-4 space-y-1">
           <div className="text-sm font-medium">Forgot everything while OS-Level Removal Lock is active</div>
           <p className="text-xs text-[var(--latch-muted)] leading-relaxed">
-            First remove the OS-level Chrome policy using your Administrator / sudo steps in &ldquo;Part C &mdash; Remove the Lock Later&rdquo; above and restart Chrome. Once Chrome restarts, the Remove button in chrome://extensions becomes active again so you can uninstall and reinstall Latch cleanly.
+            First remove the OS-level browser policy using your Administrator / sudo steps in &ldquo;Part C &mdash; Remove the Lock Later&rdquo; above and restart your browser. Once restarted, the Remove button on the Extensions page becomes active again so you can uninstall and reinstall Latch cleanly.
           </p>
         </div>
       </div>
@@ -370,9 +370,9 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
             group: 'Rules & Passwords',
             items: [
               {
-                term: 'Access Guards (Profile, Settings & chrome://extensions)',
+                term: 'Access Guards (Profile, Settings & Extensions page)',
                 detail:
-                  'Toggle and configure Chrome Profile Lock, Latch Extension Settings, and chrome://extensions right alongside your websites—including Dedicated/Custom Password, per-guard auto-lock timer, custom lock screen color, and tab stealth.',
+                  'Toggle and configure Browser Profile Lock, Latch Extension Settings, and your browser’s Extensions page right alongside your websites—including Dedicated/Custom Password, per-guard auto-lock timer, custom lock screen color, and tab stealth.',
               },
               {
                 term: 'Domain or URL Pattern & Color Studio',
@@ -392,7 +392,7 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
               {
                 term: 'Hide title & domain dropdown',
                 detail:
-                  'Dropdown ((Global), Off, or Hidden) that masks a site’s Chrome tab title as "Locked Tab" and domain as "Protected Tab".',
+                  'Dropdown ((Global), Off, or Hidden) that masks a site’s browser tab title as "Locked Tab" and domain as "Protected Tab".',
               },
               {
                 term: 'Auto-lock on tab switch dropdown',
@@ -435,9 +435,9 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
                   'Off by default. Immediately locks an unlocked protected tab or guard page when you switch away to another tab, unless overridden inside Configure.',
               },
               {
-                term: 'Lock Chrome profile on startup',
+                term: 'Lock browser profile on startup',
                 detail:
-                  'Off by default. When enabled, launching this Chrome profile suspends and minimizes all main browser windows behind a dedicated standalone password window until unlocked.',
+                  'Off by default. When enabled, launching this browser profile suspends and minimizes all main browser windows behind a dedicated standalone password window until unlocked.',
               },
               {
                 term: 'Auto-lock on OS sleep / screen lock',
@@ -472,7 +472,7 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
               {
                 term: 'OS-Level Extension Removal Lock',
                 detail:
-                  'Generates update.xml and signed Chrome ExtensionSettings OS policies (.reg, .plist, policies.json) for packed .crx installs so Chrome disables Remove and Disable controls.',
+                  'Generates update.xml and Chromium ExtensionSettings OS policies (.reg, .plist, policies.json) for Chrome, Edge, Brave, Vivaldi, Opera, and Chromium so packed .crx installs lock Remove and Disable controls.',
               },
             ],
           },

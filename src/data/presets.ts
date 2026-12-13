@@ -56,7 +56,7 @@ export const INITIAL_SIM_TABS: SimTab[] = [
   },
   {
     id: 'tab-extensions',
-    title: 'Extensions — Chrome',
+    title: 'Extensions — Browser',
     url: 'chrome://extensions',
     domain: 'chrome://extensions',
     kind: 'extensions',

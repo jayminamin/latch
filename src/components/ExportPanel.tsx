@@ -22,7 +22,7 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({ state }) => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'latch-chrome-extension.zip';
+      a.download = 'latch-browser-extension.zip';
       a.click();
       URL.revokeObjectURL(url);
       setDownloadedOnce(true);
@@ -37,7 +37,7 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({ state }) => {
         <div>
           <h3 className="font-display text-lg font-semibold">Manifest V3 Package</h3>
           <p className="text-xs text-[var(--latch-muted)] mt-1">
-            Client-only bundle · Load unpacked in chrome://extensions
+            Client-only Chromium bundle · Load unpacked in Chrome, Edge, Brave, Opera, Vivaldi, or Arc
           </p>
         </div>
 
@@ -59,7 +59,7 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({ state }) => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
           { step: '01', title: 'Unzip archive' },
-          { step: '02', title: 'Open chrome://extensions' },
+          { step: '02', title: 'Open your browser\u2019s Extensions page' },
           { step: '03', title: 'Enable Developer mode → Load unpacked' },
         ].map((item) => (
           <div
@@ -79,7 +79,7 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({ state }) => {
 
       <div className="rounded-2xl border border-[var(--latch-border)] bg-[var(--latch-surface)] p-4 text-xs text-[var(--latch-muted)] leading-relaxed">
         <strong className="text-[var(--latch-text)] font-semibold">Updating an existing install?</strong>{' '}
-        Chrome assigns an unpacked extension&rsquo;s ID from its folder path. Replace the files inside your <strong className="text-[var(--latch-text)] font-medium">existing</strong> Latch folder and click <strong className="text-[var(--latch-text)] font-medium">Reload (&#8635;)</strong> on Latch in <span className="text-[var(--latch-text)]">chrome://extensions</span> instead of clicking Load unpacked on a new folder&mdash;this keeps your rules, passwords, and settings intact with no duplicate copy. You can also export/import a <span className="text-[var(--latch-text)]">.json</span> backup in Security.
+        Chromium browsers assign an unpacked extension&rsquo;s ID from its folder path. Replace the files inside your <strong className="text-[var(--latch-text)] font-medium">existing</strong> Latch folder and click <strong className="text-[var(--latch-text)] font-medium">Reload (&#8635;)</strong> on Latch in your Extensions page (<span className="text-[var(--latch-text)]">chrome://extensions</span>, <span className="text-[var(--latch-text)]">edge://extensions</span>, <span className="text-[var(--latch-text)]">brave://extensions</span>, etc.) instead of loading a new folder&mdash;this keeps your rules, passwords, and settings intact with no duplicate copy. You can also export/import a <span className="text-[var(--latch-text)]">.json</span> backup in Help.
       </div>
 
       <div className="rounded-2xl border border-[var(--latch-border)] bg-[var(--latch-surface)] overflow-hidden grid grid-cols-1 lg:grid-cols-12">

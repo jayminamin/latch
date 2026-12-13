@@ -1,3 +1,5 @@
+import { LATCH_OUTLINE_LOCK_PATH } from '../components/LatchLogo';
+
 export interface ZipFileEntry {
   path: string;
   data: string | Uint8Array;
@@ -108,9 +110,6 @@ export function createZipBlob(entries: ZipFileEntry[]): Blob {
   });
 }
 
-const LOCK_OUTLINE_PATH =
-  'M6.7 10.9H17.3A2.2 2.2 0 0 1 19.5 13.1V17.7A2.2 2.2 0 0 1 17.3 19.9H6.7A2.2 2.2 0 0 1 4.5 17.7V13.1A2.2 2.2 0 0 1 6.7 10.9ZM8.25 10.9V7.85A3.75 3.75 0 0 1 15.75 7.85V10.9';
-
 export async function createExtensionIconPng(
   size: number,
   isDarkSurface = false
@@ -123,22 +122,25 @@ export async function createExtensionIconPng(
 
   ctx.clearRect(0, 0, size, size);
 
-  const iconBox = size * 0.9;
+  const iconBox = size * 0.86;
   const offset = (size - iconBox) / 2;
   const scale = iconBox / 24;
-  const path = new Path2D(LOCK_OUTLINE_PATH);
+  const baseWidth = size <= 16 ? 2.05 : 1.9;
+  const path = new Path2D(LATCH_OUTLINE_LOCK_PATH);
   ctx.save();
   ctx.translate(offset, offset);
   ctx.scale(scale, scale);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  ctx.strokeStyle = isDarkSurface ? 'rgba(16, 17, 20, 0.58)' : 'rgba(255, 255, 255, 0.65)';
-  ctx.lineWidth = 2.7;
-  ctx.stroke(path);
+  if (!isDarkSurface) {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = baseWidth + 0.35;
+    ctx.stroke(path);
+  }
 
-  ctx.strokeStyle = isDarkSurface ? '#F2ECE4' : '#484C54';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = isDarkSurface ? '#E6E8EC' : '#484C54';
+  ctx.lineWidth = baseWidth;
   ctx.stroke(path);
   ctx.restore();
 

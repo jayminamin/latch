@@ -9,6 +9,73 @@ import { HoverTip } from './HoverTip';
 import { LatchSelect } from './LatchSelect';
 import { IdleMinutesSelector } from './MinutesInput';
 
+type ChromiumPolicyTarget = 'chrome' | 'edge' | 'brave' | 'vivaldi' | 'opera' | 'chromium';
+
+const CHROMIUM_POLICY_TARGETS: Record<
+  ChromiumPolicyTarget,
+  {
+    label: string;
+    regKey: string;
+    plistName: string;
+    linuxDir: string;
+    regFile: string;
+  }
+> = {
+  chrome: {
+    label: 'Google Chrome',
+    regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome',
+    plistName: 'com.google.Chrome.plist',
+    linuxDir: '/etc/opt/chrome/policies/managed',
+    regFile: 'latch-chrome-windows-policy.reg',
+  },
+  edge: {
+    label: 'Microsoft Edge',
+    regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge',
+    plistName: 'com.microsoft.Edge.plist',
+    linuxDir: '/etc/opt/edge/policies/managed',
+    regFile: 'latch-edge-windows-policy.reg',
+  },
+  brave: {
+    label: 'Brave',
+    regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\BraveSoftware\\Brave',
+    plistName: 'com.brave.Browser.plist',
+    linuxDir: '/etc/brave/policies/managed',
+    regFile: 'latch-brave-windows-policy.reg',
+  },
+  vivaldi: {
+    label: 'Vivaldi',
+    regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Vivaldi',
+    plistName: 'com.vivaldi.Vivaldi.plist',
+    linuxDir: '/etc/vivaldi/policies/managed',
+    regFile: 'latch-vivaldi-windows-policy.reg',
+  },
+  opera: {
+    label: 'Opera / Opera GX',
+    regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Opera Software',
+    plistName: 'com.operasoftware.Opera.plist',
+    linuxDir: '/etc/opera/policies/managed',
+    regFile: 'latch-opera-windows-policy.reg',
+  },
+  chromium: {
+    label: 'Chromium',
+    regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Chromium',
+    plistName: 'org.chromium.Chromium.plist',
+    linuxDir: '/etc/chromium/policies/managed',
+    regFile: 'latch-chromium-windows-policy.reg',
+  },
+};
+
+function detectDefaultPolicyBrowser(): ChromiumPolicyTarget {
+  if (typeof navigator === 'undefined') return 'chrome';
+  const ua = navigator.userAgent || '';
+  if (/Edg\//i.test(ua)) return 'edge';
+  if (/OPR\//i.test(ua)) return 'opera';
+  if (/Vivaldi/i.test(ua)) return 'vivaldi';
+  if ((navigator as { brave?: unknown }).brave) return 'brave';
+  if (/Chromium/i.test(ua)) return 'chromium';
+  return 'chrome';
+}
+
 const EditedTag: React.FC = () => (
   <span className="inline-flex items-center rounded-md border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-emerald-600 dark:text-emerald-400 shrink-0">
     Edited
@@ -110,6 +177,7 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
   const [sqError, setSqError] = useState<string | null>(null);
   const [extensionIdInput, setExtensionIdInput] = useState('');
   const [updateUrlInput, setUpdateUrlInput] = useState('http://127.0.0.1:8787/update.xml');
+  const [policyBrowser, setPolicyBrowser] = useState<ChromiumPolicyTarget>(detectDefaultPolicyBrowser);
 
   const hasMaster = Boolean(auth.masterHash);
   const hasQuestions = auth.securityQuestions && auth.securityQuestions.length > 0;
@@ -166,6 +234,7 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
   const downloadPolicyTemplate = (platform: 'windows' | 'macos' | 'linux') => {
     const extId = extensionIdInput.trim() || 'YOUR_PACKED_EXTENSION_ID';
     const updateUrl = updateUrlInput.trim() || 'http://127.0.0.1:8787/update.xml';
+    const targetCfg = CHROMIUM_POLICY_TARGETS[policyBrowser];
     const policyObj = {
       [extId]: {
         installation_mode: 'force_installed',
@@ -174,14 +243,14 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
       },
     };
 
-    let filename = 'latch-chrome-policy.json';
+    let filename = 'latch-linux-policy.json';
     let content = '';
     if (platform === 'windows') {
-      filename = 'latch-windows-policy.reg';
+      filename = targetCfg.regFile;
       const escapedJson = JSON.stringify(policyObj).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-      content = `Windows Registry Editor Version 5.00\r\n\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome]\r\n"ExtensionSettings"="${escapedJson}"\r\n`;
+      content = `Windows Registry Editor Version 5.00\r\n\r\n[${targetCfg.regKey}]\r\n"ExtensionSettings"="${escapedJson}"\r\n`;
     } else if (platform === 'macos') {
-      filename = 'com.google.Chrome.plist';
+      filename = targetCfg.plistName;
       content = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -448,20 +517,20 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
         <div className="px-5 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-medium">
-              Lock Chrome profile on startup
+              Lock browser profile on startup
             </span>
             {isSecurityFieldEdited(savedAuth, savedSettings, auth, settings, 'lockProfileOnStartup') && (
               <EditedTag />
             )}
           </div>
           <HoverTip
-            tip="Opens a dedicated standalone password window and suspends all main browser windows whenever you launch this Chrome profile."
+            tip="Opens a dedicated standalone password window and suspends all main browser windows whenever you launch this browser profile."
             align="right"
           >
             <ToggleSwitch
               checked={Boolean(settings.lockProfileOnStartup)}
               onChange={(v) => onUpdateSettings({ lockProfileOnStartup: v })}
-              ariaLabel="Lock Chrome profile on startup"
+              ariaLabel="Lock browser profile on startup"
             />
           </HoverTip>
         </div>
@@ -548,7 +617,7 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
             )}
           </div>
           <HoverTip
-            tip='Global default: replaces locked Chrome tab titles with "Locked Tab" and hides the website domain behind "Protected Tab" unless overridden per rule.'
+            tip='Global default: replaces locked browser tab titles with "Locked Tab" and hides the website domain behind "Protected Tab" unless overridden per rule.'
             align="right"
           >
             <ToggleSwitch
@@ -823,13 +892,32 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
 
       {/* 5. OS-Level Extension Removal Lock */}
       <div className="rounded-2xl border border-[var(--latch-border)] bg-[var(--latch-surface)]/90 backdrop-blur-xl p-5 space-y-3.5 text-xs text-[var(--latch-muted)]">
-        <div className="space-y-1">
-          <h3 className="font-display font-semibold text-base text-[var(--latch-text)]">
-            OS-Level Extension Removal Lock
-          </h3>
-          <p className="leading-relaxed">
-            Chrome only disables the &ldquo;Remove&rdquo; button and disable switch when Latch is packaged as a signed <strong className="text-[var(--latch-text)] font-medium">.crx</strong> and enforced via Chrome&rsquo;s <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> policy with an <strong className="text-[var(--latch-text)] font-medium">update_url</strong>. Enter your packed Extension ID and update XML URL below, then see <strong className="text-[var(--latch-text)] font-medium">Help</strong> for setup and verification steps.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1 flex-1 min-w-[240px]">
+            <h3 className="font-display font-semibold text-base text-[var(--latch-text)]">
+              OS-Level Extension Removal Lock
+            </h3>
+            <p className="leading-relaxed">
+              Chromium browsers only disable the &ldquo;Remove&rdquo; button and disable switch when Latch is packaged as a signed <strong className="text-[var(--latch-text)] font-medium">.crx</strong> and enforced via your browser&rsquo;s <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> policy with an <strong className="text-[var(--latch-text)] font-medium">update_url</strong>. Pick your target browser below, enter your packed Extension ID and update XML URL, then see <strong className="text-[var(--latch-text)] font-medium">Help</strong> for setup steps.
+            </p>
+          </div>
+          <div className="shrink-0">
+            <LatchSelect<ChromiumPolicyTarget>
+              value={policyBrowser}
+              options={[
+                { value: 'chrome', label: 'Google Chrome' },
+                { value: 'edge', label: 'Microsoft Edge' },
+                { value: 'brave', label: 'Brave' },
+                { value: 'vivaldi', label: 'Vivaldi' },
+                { value: 'opera', label: 'Opera / Opera GX' },
+                { value: 'chromium', label: 'Chromium' },
+              ]}
+              onChange={setPolicyBrowser}
+              ariaLabel="Target Chromium browser for OS policy"
+              menuAlign="right"
+              className="w-[180px] h-[34px] py-0 px-3"
+            />
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -837,7 +925,7 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
             type="text"
             value={extensionIdInput}
             onChange={(e) => setExtensionIdInput(e.target.value)}
-            placeholder="Packed Extension ID (from chrome://extensions)"
+            placeholder="Packed Extension ID (from Extensions page)"
             className="w-full rounded-xl border border-transparent bg-[var(--latch-surface-2)] px-3.5 py-2 text-xs text-[var(--latch-text)] outline-none focus:border-[var(--latch-accent)]/70"
           />
           <input
@@ -848,6 +936,10 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
             className="w-full rounded-xl border border-transparent bg-[var(--latch-surface-2)] px-3.5 py-2 text-xs text-[var(--latch-text)] outline-none focus:border-[var(--latch-accent)]/70"
           />
         </div>
+
+        <p className="text-[11px] text-[var(--latch-muted)]">
+          Linux managed policy folder for <strong className="text-[var(--latch-text)] font-medium">{CHROMIUM_POLICY_TARGETS[policyBrowser].label}</strong>: <span className="text-[var(--latch-text)]">{CHROMIUM_POLICY_TARGETS[policyBrowser].linuxDir}</span>
+        </p>
 
         <div className="flex flex-wrap gap-2">
           <button
