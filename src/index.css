@@ -17,9 +17,9 @@
   }
 
   html.dark {
-    --latch-bg: #18191C;
-    --latch-surface: #222429;
-    --latch-surface-2: #2B2D33;
+    --latch-bg: #0A0A0A;
+    --latch-surface: #141416;
+    --latch-surface-2: #1E1E22;
     --latch-border: rgba(242, 236, 228, 0.09);
     --latch-text: #F2ECE4;
     --latch-muted: #9397A1;
@@ -40,6 +40,49 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  html {
+    overflow-y: scroll;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--latch-muted) 32%, transparent);
+    border-radius: 999px;
+    border: 2.5px solid transparent;
+    background-clip: padding-box;
+    min-height: 36px;
+    min-width: 36px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--latch-muted) 56%, transparent);
+  }
+  *::-webkit-scrollbar-thumb:active {
+    background-color: var(--latch-accent);
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  html {
+    scrollbar-gutter: stable;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--latch-muted) 38%, transparent) transparent;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -129,6 +172,30 @@
   animation: section-fade-up 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.latch-drawer-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.latch-drawer-collapse.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.latch-drawer-clip {
+  overflow: hidden;
+  min-height: 0;
+}
+.latch-drawer-inner {
+  transform: translate3d(0, -6px, 0);
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.latch-drawer-collapse.open .latch-drawer-inner {
+  transform: translate3d(0, 0, 0);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-latch-shake,
   .animate-latch-release,
@@ -138,6 +205,10 @@
   .animate-lock-enter,
   .animate-section-enter {
     animation: none;
+  }
+  .latch-drawer-collapse,
+  .latch-drawer-inner {
+    transition: none;
   }
 }
 

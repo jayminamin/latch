@@ -84,7 +84,7 @@ export const DEFAULT_LATCH_STATE: LatchState = {
   },
   appearance: {
     theme: 'dark',
-    darkBgColor: '#18191C',
+    darkBgColor: '#0A0A0A',
     lightBgColor: '#F3F1EC',
     glowIntensity: 'vivid',
     animateGlow: true,
@@ -140,7 +140,7 @@ export const DEFAULT_LATCH_STATE: LatchState = {
     lockOnStartup: true,
     lockOnScreenLock: true,
     guardExtensionsPage: false,
-    lockSettingsWithMaster: false,
+    lockSettingsWithMaster: true,
     profileLockColor: null,
     settingsLockColor: null,
     settingsLockIdleMinutes: 0,

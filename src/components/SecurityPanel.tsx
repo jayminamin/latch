@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Eye, EyeOff, HelpCircle, KeyRound } from 'lucide-react';
+import { ArrowUpRight, Download, Eye, EyeOff, HelpCircle, KeyRound } from 'lucide-react';
 import { AuthConfig, SecurityQuestionItem, SecuritySettings } from '../types/latch';
 import { SECURITY_QUESTION_PRESETS } from '../data/presets';
 import { generateSalt, hashSecret, verifySecret } from '../utils/crypto';
@@ -11,12 +11,15 @@ import { IdleMinutesSelector } from './MinutesInput';
 
 type ChromiumPolicyTarget = 'chrome' | 'edge' | 'brave' | 'vivaldi' | 'opera' | 'chromium';
 
+const CHROME_WEBSTORE_UPDATE_URL = 'https://clients2.google.com/service/update2/crx';
+
 const CHROMIUM_POLICY_TARGETS: Record<
   ChromiumPolicyTarget,
   {
     label: string;
     regKey: string;
     plistName: string;
+    payloadType: string;
     linuxDir: string;
     regFile: string;
   }
@@ -25,6 +28,7 @@ const CHROMIUM_POLICY_TARGETS: Record<
     label: 'Google Chrome',
     regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome',
     plistName: 'com.google.Chrome.plist',
+    payloadType: 'com.google.Chrome',
     linuxDir: '/etc/opt/chrome/policies/managed',
     regFile: 'latch-chrome-windows-policy.reg',
   },
@@ -32,6 +36,7 @@ const CHROMIUM_POLICY_TARGETS: Record<
     label: 'Microsoft Edge',
     regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge',
     plistName: 'com.microsoft.Edge.plist',
+    payloadType: 'com.microsoft.Edge',
     linuxDir: '/etc/opt/edge/policies/managed',
     regFile: 'latch-edge-windows-policy.reg',
   },
@@ -39,6 +44,7 @@ const CHROMIUM_POLICY_TARGETS: Record<
     label: 'Brave',
     regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\BraveSoftware\\Brave',
     plistName: 'com.brave.Browser.plist',
+    payloadType: 'com.brave.Browser',
     linuxDir: '/etc/brave/policies/managed',
     regFile: 'latch-brave-windows-policy.reg',
   },
@@ -46,6 +52,7 @@ const CHROMIUM_POLICY_TARGETS: Record<
     label: 'Vivaldi',
     regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Vivaldi',
     plistName: 'com.vivaldi.Vivaldi.plist',
+    payloadType: 'com.vivaldi.Vivaldi',
     linuxDir: '/etc/vivaldi/policies/managed',
     regFile: 'latch-vivaldi-windows-policy.reg',
   },
@@ -53,6 +60,7 @@ const CHROMIUM_POLICY_TARGETS: Record<
     label: 'Opera / Opera GX',
     regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Opera Software',
     plistName: 'com.operasoftware.Opera.plist',
+    payloadType: 'com.operasoftware.Opera',
     linuxDir: '/etc/opera/policies/managed',
     regFile: 'latch-opera-windows-policy.reg',
   },
@@ -60,10 +68,26 @@ const CHROMIUM_POLICY_TARGETS: Record<
     label: 'Chromium',
     regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Chromium',
     plistName: 'org.chromium.Chromium.plist',
+    payloadType: 'org.chromium.Chromium',
     linuxDir: '/etc/chromium/policies/managed',
     regFile: 'latch-chromium-windows-policy.reg',
   },
 };
+
+function normalizeExtensionId(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/\b([a-p]{32})\b/i);
+  return match ? match[1].toLowerCase() : trimmed;
+}
+
+function generateUuidV4(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID().toUpperCase();
+  }
+  return 'XXXXXXXX-XXXX-4XXX-8XXX-XXXXXXXXXXXX'.replace(/[X]/g, () =>
+    Math.floor(Math.random() * 16).toString(16).toUpperCase()
+  );
+}
 
 function detectDefaultPolicyBrowser(): ChromiumPolicyTarget {
   if (typeof navigator === 'undefined') return 'chrome';
@@ -93,6 +117,7 @@ interface SecurityPanelProps {
   onSetMasterPassword: (password: string) => Promise<void>;
   onUpdateAuth: (patch: Partial<AuthConfig>) => void;
   onUpdateSettings: (patch: Partial<SecuritySettings>) => void;
+  onOpenOsLockHelp?: () => void;
 }
 
 interface CompactPasswordFieldProps {
@@ -154,6 +179,7 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
   onSetMasterPassword,
   onUpdateAuth,
   onUpdateSettings,
+  onOpenOsLockHelp,
 }) => {
   const newMasterInputRef = useRef<HTMLInputElement | null>(null);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -176,8 +202,8 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
   const [sqMasterCheck, setSqMasterCheck] = useState('');
   const [sqError, setSqError] = useState<string | null>(null);
   const [extensionIdInput, setExtensionIdInput] = useState('');
-  const [updateUrlInput, setUpdateUrlInput] = useState('http://127.0.0.1:8787/update.xml');
   const [policyBrowser, setPolicyBrowser] = useState<ChromiumPolicyTarget>(detectDefaultPolicyBrowser);
+  const [policyError, setPolicyError] = useState<string | null>(null);
 
   const hasMaster = Boolean(auth.masterHash);
   const hasQuestions = auth.securityQuestions && auth.securityQuestions.length > 0;
@@ -209,39 +235,38 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
     }
   }, [focusMasterTrigger]);
 
-  const downloadUpdateXml = () => {
-    const extId = extensionIdInput.trim() || 'YOUR_PACKED_EXTENSION_ID';
-    const baseUrl = (updateUrlInput.trim() || 'http://127.0.0.1:8787/update.xml').replace(
-      /\/[^/]*$/,
-      ''
-    );
-    const xml = `<?xml version='1.0' encoding='UTF-8'?>
-<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>
-  <app appid='${extId}'>
-    <updatecheck codebase='${baseUrl}/latch.crx' version='1.0.0' />
-  </app>
-</gupdate>
-`;
-    const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'update.xml';
-    a.click();
-    URL.revokeObjectURL(url);
+  const resolveValidatedPolicyInputs = (): { extId: string; updateUrl: string } | null => {
+    const extId = normalizeExtensionId(extensionIdInput);
+    if (!/^[a-p]{32}$/.test(extId)) {
+      setPolicyError(
+        'Enter your 32-character Extension ID from chrome://extensions (or paste the Chrome Web Store URL).'
+      );
+      return null;
+    }
+    setPolicyError(null);
+    return { extId, updateUrl: CHROME_WEBSTORE_UPDATE_URL };
   };
 
-  const downloadPolicyTemplate = (platform: 'windows' | 'macos' | 'linux') => {
-    const extId = extensionIdInput.trim() || 'YOUR_PACKED_EXTENSION_ID';
-    const updateUrl = updateUrlInput.trim() || 'http://127.0.0.1:8787/update.xml';
+  const downloadPolicyTemplate = (
+    platform: 'windows' | 'macos-mobileconfig' | 'macos-plist' | 'linux'
+  ) => {
+    const validated = resolveValidatedPolicyInputs();
+    if (!validated) return;
+    const { extId, updateUrl } = validated;
     const targetCfg = CHROMIUM_POLICY_TARGETS[policyBrowser];
-    const policyObj = {
-      [extId]: {
-        installation_mode: 'force_installed',
-        update_url: updateUrl,
-        toolbar_pin: 'force_pinned',
-      },
-    };
+    const isEdge = policyBrowser === 'edge';
+    const ruleEntry = isEdge
+      ? {
+          installation_mode: 'force_installed',
+          update_url: updateUrl,
+          toolbar_state: 'force_shown',
+        }
+      : {
+          installation_mode: 'force_installed',
+          update_url: updateUrl,
+          toolbar_pin: 'force_pinned',
+        };
+    const policyObj = { [extId]: ruleEntry };
 
     let filename = 'latch-linux-policy.json';
     let content = '';
@@ -249,8 +274,60 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
       filename = targetCfg.regFile;
       const escapedJson = JSON.stringify(policyObj).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
       content = `Windows Registry Editor Version 5.00\r\n\r\n[${targetCfg.regKey}]\r\n"ExtensionSettings"="${escapedJson}"\r\n`;
-    } else if (platform === 'macos') {
+    } else if (platform === 'macos-mobileconfig') {
+      filename = `latch-${policyBrowser}-policy.mobileconfig`;
+      const toolbarKey = isEdge ? 'toolbar_state' : 'toolbar_pin';
+      const toolbarVal = isEdge ? 'force_shown' : 'force_pinned';
+      content = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>ExtensionSettings</key>
+      <dict>
+        <key>${extId}</key>
+        <dict>
+          <key>installation_mode</key>
+          <string>force_installed</string>
+          <key>update_url</key>
+          <string>${updateUrl}</string>
+          <key>${toolbarKey}</key>
+          <string>${toolbarVal}</string>
+        </dict>
+      </dict>
+      <key>PayloadDisplayName</key>
+      <string>Latch Removal Lock (${targetCfg.label})</string>
+      <key>PayloadIdentifier</key>
+      <string>com.latch.policy.${targetCfg.payloadType}</string>
+      <key>PayloadType</key>
+      <string>${targetCfg.payloadType}</string>
+      <key>PayloadUUID</key>
+      <string>${generateUuidV4()}</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+    </dict>
+  </array>
+  <key>PayloadDisplayName</key>
+  <string>Latch Extension Lock Policy</string>
+  <key>PayloadIdentifier</key>
+  <string>com.latch.profile.${policyBrowser}</string>
+  <key>PayloadScope</key>
+  <string>System</string>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>${generateUuidV4()}</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+</dict>
+</plist>
+`;
+    } else if (platform === 'macos-plist') {
       filename = targetCfg.plistName;
+      const toolbarKey = isEdge ? 'toolbar_state' : 'toolbar_pin';
+      const toolbarVal = isEdge ? 'force_shown' : 'force_pinned';
       content = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -263,8 +340,8 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
       <string>force_installed</string>
       <key>update_url</key>
       <string>${updateUrl}</string>
-      <key>toolbar_pin</key>
-      <string>force_pinned</string>
+      <key>${toolbarKey}</key>
+      <string>${toolbarVal}</string>
     </dict>
   </dict>
 </dict>
@@ -898,7 +975,7 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
               OS-Level Extension Removal Lock
             </h3>
             <p className="leading-relaxed">
-              Chromium browsers only disable the &ldquo;Remove&rdquo; button and disable switch when Latch is packaged as a signed <strong className="text-[var(--latch-text)] font-medium">.crx</strong> and enforced via your browser&rsquo;s <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> policy with an <strong className="text-[var(--latch-text)] font-medium">update_url</strong>. Pick your target browser below, enter your packed Extension ID and update XML URL, then see <strong className="text-[var(--latch-text)] font-medium">Help</strong> for setup steps.
+              Enforce Latch with your browser&rsquo;s <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> OS policy so &ldquo;Remove&rdquo; and the disable toggle stay locked. Inside the installed extension&rsquo;s Settings page, Latch detects its 32-character Store ID automatically; in this web preview, enter your Store Extension ID or URL below.
             </p>
           </div>
           <div className="shrink-0">
@@ -920,36 +997,28 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <input
-            type="text"
-            value={extensionIdInput}
-            onChange={(e) => setExtensionIdInput(e.target.value)}
-            placeholder="Packed Extension ID (from Extensions page)"
-            className="w-full rounded-xl border border-transparent bg-[var(--latch-surface-2)] px-3.5 py-2 text-xs text-[var(--latch-text)] outline-none focus:border-[var(--latch-accent)]/70"
-          />
-          <input
-            type="text"
-            value={updateUrlInput}
-            onChange={(e) => setUpdateUrlInput(e.target.value)}
-            placeholder="Update XML URL (e.g. http://127.0.0.1:8787/update.xml)"
-            className="w-full rounded-xl border border-transparent bg-[var(--latch-surface-2)] px-3.5 py-2 text-xs text-[var(--latch-text)] outline-none focus:border-[var(--latch-accent)]/70"
-          />
-        </div>
+        <input
+          type="text"
+          value={extensionIdInput}
+          onChange={(e) => {
+            setExtensionIdInput(normalizeExtensionId(e.target.value));
+            setPolicyError(null);
+          }}
+          placeholder="Store Extension ID (32 chars) or Chrome Web Store URL"
+          className="w-full rounded-xl border border-transparent bg-[var(--latch-surface-2)] px-3.5 py-2 text-xs text-[var(--latch-text)] outline-none focus:border-[var(--latch-accent)]/70"
+        />
 
-        <p className="text-[11px] text-[var(--latch-muted)]">
-          Linux managed policy folder for <strong className="text-[var(--latch-text)] font-medium">{CHROMIUM_POLICY_TARGETS[policyBrowser].label}</strong>: <span className="text-[var(--latch-text)]">{CHROMIUM_POLICY_TARGETS[policyBrowser].linuxDir}</span>
-        </p>
+        {policyError && (
+          <p className="text-[11px] font-medium text-red-500">{policyError}</p>
+        )}
+
+        {policyBrowser === 'opera' && (
+          <p className="text-[11px] text-amber-500">
+            Note: Opera / Opera GX does not support Chromium enterprise ExtensionSettings OS policies. Use Chrome, Edge, Brave, Vivaldi, or Chromium for OS-level removal locking.
+          </p>
+        )}
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={downloadUpdateXml}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>update.xml</span>
-          </button>
           <button
             type="button"
             onClick={() => downloadPolicyTemplate('windows')}
@@ -960,7 +1029,15 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => downloadPolicyTemplate('macos')}
+            onClick={() => downloadPolicyTemplate('macos-mobileconfig')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>macOS (.mobileconfig)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadPolicyTemplate('macos-plist')}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
@@ -975,6 +1052,20 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
             <span>Linux (policies.json)</span>
           </button>
         </div>
+
+        {onOpenOsLockHelp && (
+          <div className="pt-1 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={onOpenOsLockHelp}
+              style={{ color: 'var(--latch-accent)' }}
+              className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer"
+            >
+              <span>View OS lock setup instructions in Help</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

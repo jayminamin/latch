@@ -67,3 +67,52 @@ export const LatchLogo: React.FC<LatchLogoProps> = ({
     </span>
   );
 };
+
+interface LatchToolbarIconProps {
+  size?: number;
+  accentColor?: string;
+  lockColor?: string;
+  className?: string;
+}
+
+export const LatchToolbarIcon: React.FC<LatchToolbarIconProps> = ({
+  size = 22,
+  accentColor = 'var(--latch-accent, #E07A4B)',
+  lockColor,
+  className = '',
+}) => {
+  const iconSize = Math.max(10, Math.round(size * 0.56));
+  const resolvedLockColor =
+    lockColor ??
+    (accentColor.startsWith('#')
+      ? getContrastText(accentColor)
+      : 'var(--latch-accent-fg, #FAF8F5)');
+  return (
+    <span
+      role="img"
+      aria-hidden="true"
+      className={`inline-flex items-center justify-center rounded-full shrink-0 ${className}`}
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: accentColor,
+        color: resolvedLockColor,
+      }}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width={iconSize}
+        height={iconSize}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d={LATCH_OUTLINE_LOCK_PATH} />
+      </svg>
+    </span>
+  );
+};
+

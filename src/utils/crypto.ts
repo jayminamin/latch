@@ -379,8 +379,8 @@ export interface DarkBgPreset {
 }
 
 export const DARK_BG_PRESETS: DarkBgPreset[] = [
+  { id: 'pitch', name: 'Pitch Black', bg: '#0A0A0A', surface: '#141416', surface2: '#1E1E22' },
   { id: 'charcoal', name: 'Charcoal', bg: '#18191C', surface: '#222429', surface2: '#2B2D33' },
-  { id: 'obsidian', name: 'Obsidian', bg: '#0D0E10', surface: '#16181C', surface2: '#1F2228' },
   { id: 'midnight', name: 'Midnight', bg: '#0F1520', surface: '#17202F', surface2: '#202C3F' },
   { id: 'espresso', name: 'Espresso', bg: '#1A1614', surface: '#25201D', surface2: '#312B27' },
   { id: 'pine', name: 'Deep Pine', bg: '#121A17', surface: '#1B2621', surface2: '#25332D' },

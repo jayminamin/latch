@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -53,6 +53,49 @@ const EditedTag: React.FC<{ label?: 'Edited' | 'New' }> = ({ label = 'Edited' })
     {label}
   </span>
 );
+
+const AnimatedDrawer: React.FC<{ open: boolean; children: React.ReactNode }> = ({
+  open,
+  children,
+}) => {
+  const [rendered, setRendered] = useState(open);
+  const [visible, setVisible] = useState(false);
+
+  useLayoutEffect(() => {
+    if (open) {
+      setRendered(true);
+    } else {
+      setVisible(false);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (open && rendered) {
+      let raf2 = 0;
+      const raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => setVisible(true));
+      });
+      return () => {
+        cancelAnimationFrame(raf1);
+        cancelAnimationFrame(raf2);
+      };
+    }
+    if (!open && rendered) {
+      const timer = window.setTimeout(() => setRendered(false), 300);
+      return () => window.clearTimeout(timer);
+    }
+  }, [open, rendered]);
+
+  if (!rendered) return null;
+
+  return (
+    <div className={`latch-drawer-collapse ${visible ? 'open' : ''}`}>
+      <div className="latch-drawer-clip">
+        <div className="latch-drawer-inner">{children}</div>
+      </div>
+    </div>
+  );
+};
 
 interface RulesPanelProps {
   auth: AuthConfig;
@@ -657,8 +700,8 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                   </div>
                 </div>
 
-                {isExpanded && (
-                  <div className="animate-section-enter px-5 pb-4 pt-3.5 border-t border-[var(--latch-border)]/45 space-y-3.5 text-xs">
+                <AnimatedDrawer open={isExpanded}>
+                  <div className="px-5 pb-4 pt-3.5 border-t border-[var(--latch-border)]/45 space-y-3.5 text-xs">
                     <div className="grid grid-cols-1 md:grid-cols-2">
                       {/* Row 1 Col 1: Unlock */}
                       <div className="pb-3 md:pt-0 md:pb-3 md:pr-5 border-b border-[var(--latch-border)]/75 md:border-r flex flex-col justify-center gap-1 min-w-0">
@@ -865,7 +908,7 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
 
                     {guardPinError && <p className="text-xs text-red-500">{guardPinError}</p>}
                   </div>
-                )}
+                </AnimatedDrawer>
               </div>
             );
           })}
@@ -875,7 +918,7 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
       {/* Add Rule Card */}
       <form
         onSubmit={handleCreateRule}
-        className="rounded-2xl border border-[var(--latch-border)] bg-[var(--latch-surface)]/90 backdrop-blur-xl p-5 space-y-3"
+        className="rounded-2xl border border-[var(--latch-border)] bg-[var(--latch-surface)]/90 backdrop-blur-xl p-5"
       >
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           <div className="flex-1 min-w-0 h-11 rounded-xl border border-transparent bg-[var(--latch-surface-2)] flex items-center pl-3.5 pr-2 gap-2 focus-within:border-[var(--latch-accent)] transition-colors">
@@ -961,8 +1004,9 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
           </div>
         </div>
 
-        {addOptionsOpen && (
-          <div className="animate-section-enter pt-3.5 border-t border-[var(--latch-border)]/60 grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-xs text-[var(--latch-muted)]">
+        <AnimatedDrawer open={addOptionsOpen}>
+          <div className="pt-3">
+            <div className="pt-3.5 border-t border-[var(--latch-border)]/60 grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-xs text-[var(--latch-muted)]">
             <div className="flex items-center justify-between gap-3 min-w-0">
               <span>Unlock with</span>
               <HoverTip tip="Unlock with your Master Password or assign a separate custom password just for this rule." align="right">
@@ -1082,10 +1126,11 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                 />
               </HoverTip>
             </div>
+            </div>
           </div>
-        )}
+        </AnimatedDrawer>
 
-        {formError && <p className="text-xs text-red-500">{formError}</p>}
+        {formError && <p className="text-xs text-red-500 mt-3">{formError}</p>}
       </form>
 
       {/* Rules Grouped Table */}
@@ -1423,8 +1468,8 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                     </div>
                   </div>
 
-                  {isExpanded && (
-                    <div className="animate-section-enter px-5 pb-4 pt-3.5 border-t border-[var(--latch-border)]/45 space-y-3.5 text-xs">
+                  <AnimatedDrawer open={isExpanded}>
+                    <div className="px-5 pb-4 pt-3.5 border-t border-[var(--latch-border)]/45 space-y-3.5 text-xs">
                       <div className="grid grid-cols-1 md:grid-cols-2">
                         {/* Row 1 Col 1: Unlock */}
                         <div className="pb-3 md:pt-0 md:pb-3 md:pr-5 border-b border-[var(--latch-border)]/75 md:border-r flex flex-col justify-center gap-1 min-w-0">
@@ -1691,7 +1736,7 @@ export const RulesPanel: React.FC<RulesPanelProps> = ({
                         </div>
                       </div>
                     </div>
-                  )}
+                  </AnimatedDrawer>
                 </div>
               );
             })}

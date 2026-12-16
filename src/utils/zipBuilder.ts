@@ -150,3 +150,47 @@ export async function createExtensionIconPng(
   if (!blob) return new Uint8Array();
   return new Uint8Array(await blob.arrayBuffer());
 }
+
+export async function createPopupActionIconPng(
+  size: number,
+  accentColor = '#E07A4B',
+  lockColor = '#0A0A0A'
+): Promise<Uint8Array> {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new Uint8Array();
+
+  ctx.clearRect(0, 0, size, size);
+
+  const center = size / 2;
+  const radius = size <= 16 ? size * 0.47 : size * 0.46;
+  ctx.beginPath();
+  ctx.arc(center, center, radius, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.fillStyle = accentColor || '#E07A4B';
+  ctx.fill();
+
+  const iconBox = size * 0.56;
+  const offset = (size - iconBox) / 2;
+  const scale = iconBox / 24;
+  const path = new Path2D(LATCH_OUTLINE_LOCK_PATH);
+
+  ctx.save();
+  ctx.translate(offset, offset);
+  ctx.scale(scale, scale);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = lockColor || '#0A0A0A';
+  ctx.lineWidth = size <= 16 ? 2.35 : 2.1;
+  ctx.stroke(path);
+  ctx.restore();
+
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob((b) => resolve(b), 'image/png')
+  );
+  if (!blob) return new Uint8Array();
+  return new Uint8Array(await blob.arrayBuffer());
+}
+

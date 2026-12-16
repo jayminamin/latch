@@ -4,7 +4,12 @@ import {
   LATCH_OUTLINE_LOCK_PATH,
 } from '../components/LatchLogo';
 import { getContrastText } from '../utils/crypto';
-import { createExtensionIconPng, createZipBlob, ZipFileEntry } from '../utils/zipBuilder';
+import {
+  createExtensionIconPng,
+  createPopupActionIconPng,
+  createZipBlob,
+  ZipFileEntry,
+} from '../utils/zipBuilder';
 
 export interface GeneratedExtensionFile {
   path: string;
@@ -14,7 +19,23 @@ export interface GeneratedExtensionFile {
 
 const EXTENSION_SVG_LOGO = `<span class="latch-logo-badge" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="${LATCH_OUTLINE_LOCK_PATH}"/></svg></span>`;
 
-export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFile[] {
+export const DEFAULT_RELEASE_NOTES: string[] = [
+  'OS-Level Removal Lock now detects your 32-character Store Extension ID and update URL automatically.',
+  'Redesigned OS lock setup & verification guide in Help with an OS selector dropdown.',
+  'Updated default dark background to #0A0A0A and refined dock tooltips.',
+  'Seamless in-place updates preserve all saved passwords, rules, and theme settings.',
+];
+
+export function buildExtensionTextFiles(
+  state: LatchState,
+  manifestVersion = '1.1.0',
+  releaseNotes: string[] = DEFAULT_RELEASE_NOTES
+): GeneratedExtensionFile[] {
+  const cleanVersion = manifestVersion.trim();
+  const resolvedManifestVersion = /^\d+(\.\d+){0,3}$/.test(cleanVersion) ? cleanVersion : '1.1.0';
+  const cleanedNotes = releaseNotes.map((n) => n.trim()).filter(Boolean);
+  const resolvedReleaseNotes = cleanedNotes.length > 0 ? cleanedNotes : DEFAULT_RELEASE_NOTES;
+
   const exportedConfig = {
     auth: state.auth,
     appearance: state.appearance,
@@ -26,9 +47,9 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
     {
       manifest_version: 3,
       name: 'Latch — Tab, Site & Profile Lock',
-      version: '1.0.0',
+      version: resolvedManifestVersion,
       description:
-        '100% client-side lock for browser tabs, websites, and sessions across Chromium browsers with site-colored gradients, Master Password or per-site passwords, and full tab activity suspension.',
+        'Client-side lock for browser tabs, sites, and profiles with custom passwords, inactivity timers, and tab suspension.',
       permissions: ['tabs', 'storage', 'idle', 'scripting', 'alarms'],
       host_permissions: ['<all_urls>'],
       background: {
@@ -46,10 +67,9 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
         default_popup: 'popup.html',
         default_title: 'Latch',
         default_icon: {
-          '16': 'icons/icon16.png',
-          '32': 'icons/icon32.png',
-          '48': 'icons/icon48.png',
-          '128': 'icons/icon128.png',
+          '16': 'icons/action16.png',
+          '32': 'icons/action32.png',
+          '48': 'icons/action48.png',
         },
       },
       options_page: 'options.html',
@@ -74,6 +94,8 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
   );
 
   const cryptoJs = `const LatchCrypto = {
+  EXTENSION_VERSION: ${JSON.stringify(resolvedManifestVersion)},
+  RELEASE_NOTES: ${JSON.stringify(resolvedReleaseNotes)},
   DEFAULT_CONFIG: ${JSON.stringify(exportedConfig, null, 2)},
 
   generateSalt(bytes = 12) {
@@ -329,8 +351,8 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
   },
 
   DARK_BG_PRESETS: [
+    { id: 'pitch', name: 'Pitch Black', bg: '#0A0A0A', surface: '#141416', surface2: '#1E1E22' },
     { id: 'charcoal', name: 'Charcoal', bg: '#18191C', surface: '#222429', surface2: '#2B2D33' },
-    { id: 'obsidian', name: 'Obsidian', bg: '#0D0E10', surface: '#16181C', surface2: '#1F2228' },
     { id: 'midnight', name: 'Midnight', bg: '#0F1520', surface: '#17202F', surface2: '#202C3F' },
     { id: 'espresso', name: 'Espresso', bg: '#1A1614', surface: '#25201D', surface2: '#312B27' },
     { id: 'pine', name: 'Deep Pine', bg: '#121A17', surface: '#1B2621', surface2: '#25332D' },
@@ -398,7 +420,7 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
 
   hexToRgba(hex, alpha) {
     const clean = String(hex || '').replace('#', '');
-    if (clean.length !== 6) return 'rgba(34, 36, 41, ' + alpha + ')';
+    if (clean.length !== 6) return 'rgba(20, 20, 22, ' + alpha + ')';
     const r = parseInt(clean.slice(0, 2), 16);
     const g = parseInt(clean.slice(2, 4), 16);
     const b = parseInt(clean.slice(4, 6), 16);
@@ -623,7 +645,7 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
       cfg.appearance = Object.assign(
         {
           theme: 'dark',
-          darkBgColor: '#18191C',
+          darkBgColor: '#0A0A0A',
           lightBgColor: '#F3F1EC',
           accentColor: '#E07A4B',
           glowIntensity: 'vivid',
@@ -676,7 +698,7 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
           profileLockColor: null,
           lockOnStartup: true,
           lockOnScreenLock: true,
-          lockSettingsWithMaster: false,
+          lockSettingsWithMaster: true,
           settingsLockColor: null,
           settingsLockIdleMinutes: 0,
           settingsLockStealthMode: 'default',
@@ -702,6 +724,7 @@ export function buildExtensionTextFiles(state: LatchState): GeneratedExtensionFi
           ? cfg.settings.profileLockColor
           : null;
       cfg.settings.lockOnScreenLock = cfg.settings.lockOnScreenLock !== false;
+      cfg.settings.lockSettingsWithMaster = cfg.settings.lockSettingsWithMaster !== false;
       cfg.settings.settingsLockColor =
         typeof cfg.settings.settingsLockColor === 'string' && cfg.settings.settingsLockColor.startsWith('#')
           ? cfg.settings.settingsLockColor
@@ -1565,71 +1588,70 @@ async function evaluateTabLock(tabId, url, refreshActivity = false) {
 
 const ICON_OUTLINE_LOCK_PATH = '${LATCH_OUTLINE_LOCK_PATH}';
 
-function makeExtensionIconImageData(size, isDark) {
+function resolveToolbarIconColors(config) {
+  const app = (config && config.appearance) || {};
+  const accent = app.accentColor || '#E07A4B';
+  return { accent, lockColor: LatchCrypto.getContrastText(accent) };
+}
+
+function makeExtensionIconImageData(size, accentColor, lockColor) {
   const canvas = new OffscreenCanvas(size, size);
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, size, size);
-  const iconBox = size * 0.86;
+
+  const center = size / 2;
+  const radius = size <= 16 ? size * 0.47 : size * 0.46;
+  ctx.beginPath();
+  ctx.arc(center, center, radius, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.fillStyle = accentColor || '#E07A4B';
+  ctx.fill();
+
+  const iconBox = size * 0.56;
   const offset = (size - iconBox) / 2;
   const scale = iconBox / 24;
-  const baseWidth = size <= 16 ? 2.05 : 1.9;
   const path = new Path2D(ICON_OUTLINE_LOCK_PATH);
   ctx.save();
   ctx.translate(offset, offset);
   ctx.scale(scale, scale);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  if (!isDark) {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
-    ctx.lineWidth = baseWidth + 0.35;
-    ctx.stroke(path);
-  }
-  ctx.strokeStyle = isDark ? '#E6E8EC' : '#484C54';
-  ctx.lineWidth = baseWidth;
+  ctx.strokeStyle = lockColor || '#0A0A0A';
+  ctx.lineWidth = size <= 16 ? 2.35 : 2.1;
   ctx.stroke(path);
   ctx.restore();
   return ctx.getImageData(0, 0, size, size);
 }
 
-async function applyIncognitoTabIcon(tabId) {
+async function applyIncognitoTabIcon(tabId, config) {
   if (tabId == null || typeof OffscreenCanvas === 'undefined' || typeof Path2D === 'undefined') return;
   try {
+    const cfg = config || (await LatchCrypto.loadState());
+    const colors = resolveToolbarIconColors(cfg);
     await chrome.action.setIcon({
       tabId,
       imageData: {
-        16: makeExtensionIconImageData(16, true),
-        32: makeExtensionIconImageData(32, true),
+        16: makeExtensionIconImageData(16, colors.accent, colors.lockColor),
+        32: makeExtensionIconImageData(32, colors.accent, colors.lockColor),
       },
     });
   } catch {}
 }
 
-async function updateExtensionIcon(config, explicitIsDark) {
+async function updateExtensionIcon(config) {
   if (typeof OffscreenCanvas === 'undefined' || typeof Path2D === 'undefined') return;
   try {
-    let isDark = typeof explicitIsDark === 'boolean' ? explicitIsDark : null;
-    if (isDark === null) {
-      const session = await getSessionData();
-      if (typeof session.browserPrefersDark === 'boolean') {
-        isDark = session.browserPrefersDark;
-      } else {
-        const storedTheme = await chrome.storage.local.get(['latchBrowserPrefersDark']).catch(() => ({}));
-        if (storedTheme && typeof storedTheme.latchBrowserPrefersDark === 'boolean') {
-          isDark = storedTheme.latchBrowserPrefersDark;
-        } else {
-          isDark = Boolean(config && config.appearance && config.appearance.theme === 'dark');
-        }
-      }
-    }
+    const cfg = config || (await LatchCrypto.loadState());
+    const colors = resolveToolbarIconColors(cfg);
     const defaultImageData = {
-      16: makeExtensionIconImageData(16, isDark),
-      32: makeExtensionIconImageData(32, isDark),
+      16: makeExtensionIconImageData(16, colors.accent, colors.lockColor),
+      32: makeExtensionIconImageData(32, colors.accent, colors.lockColor),
     };
     await chrome.action.setIcon({ imageData: defaultImageData });
     const allTabs = await chrome.tabs.query({}).catch(() => []);
     for (const t of allTabs) {
       if (t && t.incognito && t.id != null) {
-        await applyIncognitoTabIcon(t.id);
+        await applyIncognitoTabIcon(t.id, cfg);
       }
     }
   } catch {}
@@ -1637,6 +1659,32 @@ async function updateExtensionIcon(config, explicitIsDark) {
 
 chrome.runtime.onInstalled.addListener(async (details) => {
   const config = await LatchCrypto.loadState();
+  if (details && details.reason === 'update') {
+    await LatchCrypto.saveState(config);
+    const mf = chrome.runtime.getManifest ? chrome.runtime.getManifest() : null;
+    const nextVer = (mf && mf.version) || LatchCrypto.EXTENSION_VERSION || '1.1.0';
+    const prevVer = (details && details.previousVersion) || '';
+    const notes = Array.isArray(LatchCrypto.RELEASE_NOTES) ? LatchCrypto.RELEASE_NOTES : [];
+    await chrome.storage.local.set({
+      latchPendingUpdateNotice: {
+        version: nextVer,
+        previousVersion: prevVer,
+        notes,
+        updatedAt: Date.now(),
+      },
+    });
+    try {
+      const badgeBg = (config.appearance && config.appearance.accentColor) || '#E07A4B';
+      await chrome.action.setBadgeText({ text: 'NEW' });
+      await chrome.action.setBadgeBackgroundColor({ color: badgeBg });
+      if (typeof chrome.action.setBadgeTextColor === 'function') {
+        await chrome.action.setBadgeTextColor({ color: LatchCrypto.getContrastText(badgeBg) });
+      }
+    } catch {}
+  } else if (details && details.reason === 'install') {
+    await chrome.storage.local.remove('latchPendingUpdateNotice').catch(() => {});
+    chrome.action.setBadgeText({ text: '' }).catch(() => {});
+  }
   await updateExtensionIcon(config);
   await setSessionData({ lastHeartbeatAt: Date.now() });
   chrome.idle.setDetectionInterval(60);
@@ -2430,20 +2478,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   --pill: rgba(24, 25, 28, 0.055);
 }
 html.dark {
-  --bg: #18191c;
-  --surface: #222429;
-  --surface-2: #2b2d33;
-  --surface-68: rgba(34, 36, 41, 0.68);
-  --surface-72: rgba(34, 36, 41, 0.72);
-  --surface-76: rgba(34, 36, 41, 0.76);
-  --surface-78: rgba(34, 36, 41, 0.78);
-  --surface-82: rgba(34, 36, 41, 0.82);
-  --surface-86: rgba(34, 36, 41, 0.86);
-  --surface-88: rgba(34, 36, 41, 0.88);
-  --surface-90: rgba(34, 36, 41, 0.90);
-  --surface-92: rgba(34, 36, 41, 0.92);
-  --surface-94: rgba(34, 36, 41, 0.94);
-  --surface-96: rgba(34, 36, 41, 0.96);
+  --bg: #0a0a0a;
+  --surface: #141416;
+  --surface-2: #1e1e22;
+  --surface-68: rgba(20, 20, 22, 0.68);
+  --surface-72: rgba(20, 20, 22, 0.72);
+  --surface-76: rgba(20, 20, 22, 0.76);
+  --surface-78: rgba(20, 20, 22, 0.78);
+  --surface-82: rgba(20, 20, 22, 0.82);
+  --surface-86: rgba(20, 20, 22, 0.86);
+  --surface-88: rgba(20, 20, 22, 0.88);
+  --surface-90: rgba(20, 20, 22, 0.90);
+  --surface-92: rgba(20, 20, 22, 0.92);
+  --surface-94: rgba(20, 20, 22, 0.94);
+  --surface-96: rgba(20, 20, 22, 0.96);
   --border: rgba(242, 236, 228, 0.09);
   --text: #f2ece4;
   --muted: #9397a1;
@@ -2458,6 +2506,41 @@ body {
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
+}
+@supports selector(::-webkit-scrollbar) {
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--muted) 32%, transparent);
+    border-radius: 999px;
+    border: 2.5px solid transparent;
+    background-clip: padding-box;
+    min-height: 36px;
+    min-width: 36px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--muted) 56%, transparent);
+  }
+  *::-webkit-scrollbar-thumb:active {
+    background-color: var(--accent);
+  }
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 38%, transparent) transparent;
+  }
 }
 .latch-logo-badge {
   display: inline-flex;
@@ -4998,6 +5081,113 @@ html.dark .dur-num-wrap:focus-within {
         flex: 1;
         height: 38px;
       }
+      .update-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 90;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 14px;
+        background: rgba(0, 0, 0, 0.5);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+      }
+      .update-modal-backdrop.open {
+        display: flex;
+        animation: section-enter 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      .update-modal-card {
+        width: 100%;
+        border-radius: 16px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        box-shadow: 0 20px 44px rgba(0, 0, 0, 0.36);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .update-modal-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .update-modal-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .update-modal-icon {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: color-mix(in srgb, var(--accent) 16%, transparent);
+        color: var(--accent);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .update-modal-title {
+        font-size: 13.5px;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+        color: var(--text);
+        line-height: 1.25;
+      }
+      .update-modal-sub {
+        font-size: 11px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+      .update-modal-close {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .update-modal-close:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+      .update-modal-list {
+        margin: 0;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: var(--surface-2);
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        font-size: 11.5px;
+        line-height: 1.42;
+        color: var(--muted);
+        max-height: 170px;
+        overflow-y: auto;
+      }
+      .update-modal-list li {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      .update-modal-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 999px;
+        background: var(--accent);
+        margin-top: 6px;
+        flex-shrink: 0;
+      }
     </style>
   </head>
   <body>
@@ -5123,6 +5313,27 @@ html.dark .dur-num-wrap:focus-within {
             <button id="unlockTabSubmitBtn" class="btn btn-primary" type="submit">Unlock</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <div id="popupUpdateNoticeModal" class="update-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="popupUpdateNoticeTitle">
+      <div class="update-modal-card">
+        <div class="update-modal-head">
+          <div class="update-modal-brand">
+            <span class="update-modal-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${LATCH_OUTLINE_LOCK_PATH}"/></svg>
+            </span>
+            <div style="min-width:0;">
+              <div id="popupUpdateNoticeTitle" class="update-modal-title">Updated to v1.1.0</div>
+              <div id="popupUpdateNoticeSub" class="update-modal-sub">Changes since previous build</div>
+            </div>
+          </div>
+          <button id="popupUpdateNoticeClose" class="update-modal-close" type="button" aria-label="Dismiss update notice">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+        <ul id="popupUpdateNoticeList" class="update-modal-list"></ul>
+        <button id="popupUpdateNoticeAck" class="btn btn-primary" type="button" style="height:36px;">Got it</button>
       </div>
     </div>
 
@@ -5804,6 +6015,67 @@ html.dark .dur-num-wrap:focus-within {
     });
     window.close();
   });
+
+  const popupUpdateModal = document.getElementById('popupUpdateNoticeModal');
+  const popupUpdateTitle = document.getElementById('popupUpdateNoticeTitle');
+  const popupUpdateSub = document.getElementById('popupUpdateNoticeSub');
+  const popupUpdateList = document.getElementById('popupUpdateNoticeList');
+  const popupUpdateClose = document.getElementById('popupUpdateNoticeClose');
+  const popupUpdateAck = document.getElementById('popupUpdateNoticeAck');
+
+  const dismissPopupUpdateNotice = async () => {
+    if (popupUpdateModal) popupUpdateModal.classList.remove('open');
+    document.body.style.minHeight = '';
+    await chrome.storage.local.remove('latchPendingUpdateNotice').catch(() => {});
+    chrome.action.setBadgeText({ text: '' }).catch(() => {});
+  };
+
+  try {
+    const noticeRes = await chrome.storage.local.get(['latchPendingUpdateNotice']);
+    const notice = noticeRes && noticeRes.latchPendingUpdateNotice;
+    if (notice && notice.version && popupUpdateModal) {
+      const notes = Array.isArray(notice.notes) && notice.notes.length
+        ? notice.notes
+        : (Array.isArray(LatchCrypto.RELEASE_NOTES) ? LatchCrypto.RELEASE_NOTES : []);
+      if (popupUpdateTitle) {
+        popupUpdateTitle.textContent = 'Latch updated to v' + notice.version;
+      }
+      if (popupUpdateSub) {
+        popupUpdateSub.textContent = notice.previousVersion
+          ? 'Updated from v' + notice.previousVersion + ' · Your setup is preserved'
+          : 'Changes since the previous build';
+      }
+      if (popupUpdateList) {
+        popupUpdateList.innerHTML = '';
+        notes.forEach((item) => {
+          const li = document.createElement('li');
+          const dot = document.createElement('span');
+          dot.className = 'update-modal-dot';
+          const txt = document.createElement('span');
+          txt.textContent = String(item);
+          li.appendChild(dot);
+          li.appendChild(txt);
+          popupUpdateList.appendChild(li);
+        });
+      }
+      popupUpdateModal.classList.add('open');
+      const cardEl = popupUpdateModal.querySelector('.update-modal-card');
+      requestAnimationFrame(() => {
+        const neededH = cardEl ? cardEl.offsetHeight + 28 : 300;
+        if (document.body.scrollHeight < neededH) {
+          document.body.style.minHeight = neededH + 'px';
+        }
+      });
+    }
+  } catch {}
+
+  if (popupUpdateClose) popupUpdateClose.addEventListener('click', dismissPopupUpdateNotice);
+  if (popupUpdateAck) popupUpdateAck.addEventListener('click', dismissPopupUpdateNotice);
+  if (popupUpdateModal) {
+    popupUpdateModal.addEventListener('click', (e) => {
+      if (e.target === popupUpdateModal) dismissPopupUpdateNotice();
+    });
+  }
 })();
 `;
 
@@ -5825,6 +6097,8 @@ html.dark .dur-num-wrap:focus-within {
     <link id="latch-favicon" rel="icon" type="image/svg+xml" href="${buildAutoContrastSvgFaviconUri()}" />
     <link rel="stylesheet" href="styles.css" />
     <style>
+      @supports selector(::-webkit-scrollbar) { html { overflow-y: scroll; } }
+      @supports not selector(::-webkit-scrollbar) { html { scrollbar-gutter: stable; } }
       body { min-height: 100vh; padding-bottom: 112px; position: relative; }
       .ambient-backdrop { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
       .amb-glow-a, .amb-glow-b { position: absolute; border-radius: 999px; filter: blur(115px); }
@@ -5921,8 +6195,12 @@ html.dark .dur-num-wrap:focus-within {
       .popover-reset-btn { width: 100%; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 11px; font-weight: 500; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: filter 0.15s, border-color 0.15s; }
       .popover-reset-btn:hover { filter: brightness(1.06); }
       .popover-reset-btn.active { border-color: var(--accent); }
-      .add-opts-drawer { display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); animation: section-enter 0.2s cubic-bezier(0.16, 1, 0.3, 1) both; }
-      .add-opts-drawer.open { display: block; }
+      .add-opts-collapse { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+      .add-opts-collapse.open { grid-template-rows: 1fr; opacity: 1; }
+      .add-opts-clip { overflow: hidden; min-height: 0; }
+      .add-opts-collapse.settled .add-opts-clip { overflow: visible; }
+      .add-opts-drawer { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); transform: translate3d(0, -6px, 0); transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+      .add-opts-collapse.open .add-opts-drawer { transform: translate3d(0, 0, 0); }
       .add-opts-grid { display: grid; grid-template-columns: 1fr; gap: 12px 32px; }
       @media (min-width: 760px) {
         .add-opts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -5940,7 +6218,11 @@ html.dark .dur-num-wrap:focus-within {
       .btn-icon-danger { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer; transition: color 0.15s, background 0.15s; flex-shrink: 0; }
       .btn-icon-danger:hover { color: #ef4444; background: rgba(239, 68, 68, 0.1); }
       .rule-entry:hover .rule-row { background: rgba(128, 128, 128, 0.05); }
-      .rule-drawer { padding: 0 20px 16px 20px; display: flex; flex-direction: column; gap: 12px; animation: section-enter 0.18s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      .rule-drawer-collapse { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+      .rule-drawer-collapse.open { grid-template-rows: 1fr; opacity: 1; }
+      .rule-drawer-clip { overflow: hidden; min-height: 0; }
+      .rule-drawer { padding: 0 20px 16px 20px; display: flex; flex-direction: column; gap: 12px; transform: translate3d(0, -6px, 0); transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+      .rule-drawer-collapse.open .rule-drawer { transform: translate3d(0, 0, 0); }
       .rule-drawer-inner { padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
       .cfg-stack { width: 100%; display: grid; grid-template-columns: 1fr; background: transparent; border: none; overflow: visible; }
       .cfg-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--border); font-size: 12px; min-width: 0; }
@@ -6084,13 +6366,15 @@ html.dark .dur-num-wrap:focus-within {
       .splash-bar-fill { width: 100%; height: 100%; border-radius: 999px; background: var(--accent); transform-origin: left center; animation: splash-progress 1.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
       .ob-section-lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
       @media (prefers-reduced-motion: reduce) {
-        .section.active, .rule-drawer, .add-opts-drawer, .dock-active-bg, .color-popover, .pat-menu, .onboarding-card, .splash-card, .splash-ring, .splash-bar-fill {
+        .section.active, .rule-drawer-collapse, .rule-drawer, .add-opts-collapse, .add-opts-drawer, .dock-active-bg, .color-popover, .pat-menu, .onboarding-card, .splash-card, .splash-ring, .splash-bar-fill {
           animation: none !important;
           transition: none !important;
         }
         .splash-bar-fill { transform: scaleX(1); }
       }
       .status-text { font-size: 12px; min-height: 16px; }
+      #ruleFormErr { font-size: 12px; color: #ef4444; margin-top: 10px; }
+      #ruleFormErr:empty { display: none; }
       .search-box { position: relative; flex: 1; min-width: 180px; max-width: 280px; }
       .search-box .search-ico { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
       .search-box input { width: 100%; padding: 7px 28px 7px 32px; font-size: 12px; }
@@ -6147,6 +6431,19 @@ html.dark .dur-num-wrap:focus-within {
       .idle-seg-steps { display: flex; flex-direction: column; flex-shrink: 0; }
       .idle-seg-step { display: flex; align-items: center; justify-content: center; width: 14px; height: 10px; padding: 0; border: none; background: transparent; color: inherit; opacity: 0.7; cursor: pointer; transition: opacity 0.12s; }
       .idle-seg-step:hover { opacity: 1; }
+      .update-modal-backdrop { position: fixed; inset: 0; z-index: 95; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(0, 0, 0, 0.52); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+      .update-modal-backdrop.open { display: flex; animation: section-enter 0.2s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      .update-modal-card { width: 100%; max-width: 440px; border-radius: 20px; border: 1px solid var(--border); background: var(--surface); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38); padding: 22px; display: flex; flex-direction: column; gap: 14px; }
+      .update-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+      .update-modal-brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+      .update-modal-icon { width: 34px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .update-modal-title { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); line-height: 1.25; }
+      .update-modal-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+      .update-modal-close { width: 28px; height: 28px; border-radius: 9px; border: none; background: transparent; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .update-modal-close:hover { background: var(--surface-2); color: var(--text); }
+      .update-modal-list { margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); list-style: none; display: flex; flex-direction: column; gap: 9px; font-size: 12.5px; line-height: 1.5; color: var(--muted); max-height: 260px; overflow-y: auto; }
+      .update-modal-list li { display: flex; align-items: flex-start; gap: 9px; }
+      .update-modal-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--accent); margin-top: 7px; flex-shrink: 0; }
     </style>
   </head>
   <body>
@@ -6274,8 +6571,10 @@ html.dark .dur-num-wrap:focus-within {
               <span>Add</span>
             </button>
           </div>
-          <div id="addRuleOpts" class="add-opts-drawer">
-            <div class="add-opts-grid">
+          <div id="addRuleOpts" class="add-opts-collapse">
+            <div class="add-opts-clip">
+              <div class="add-opts-drawer">
+                <div class="add-opts-grid">
               <div class="add-opt-cell">
                 <span>Unlock with</span>
                 <div class="hover-tip">
@@ -6336,9 +6635,11 @@ html.dark .dur-num-wrap:focus-within {
                   <div class="tip-box tip-right">Halts active page scripts, timers, background requests, and tab audio whenever this site locks, or follows your global Security default.</div>
                 </div>
               </div>
+                </div>
+              </div>
             </div>
           </div>
-          <div id="ruleFormErr" style="font-size:12px;color:#ef4444;margin-top:8px;"></div>
+          <div id="ruleFormErr"></div>
         </div>
 
         <div class="panel-divide">
@@ -6604,11 +6905,11 @@ html.dark .dur-num-wrap:focus-within {
         </div>
 
         <div class="panel" style="display:flex;flex-direction:column;gap:14px;font-size:12px;color:var(--muted);">
-          <div class="between" style="align-items:flex-start;gap:12px;">
+          <div class="between" style="align-items:flex-start;gap:12px;flex-wrap:wrap;">
             <div style="flex:1;min-width:220px;">
               <h3 style="margin:0 0 4px;color:var(--text);">OS-Level Extension Removal Lock</h3>
               <p style="margin:0;line-height:1.55;">
-                Chromium browsers only disable &ldquo;Remove&rdquo; and the disable switch when Latch is packed as a signed <strong style="color:var(--text);font-weight:500;">.crx</strong> and forced via your browser&rsquo;s <strong style="color:var(--text);font-weight:500;">ExtensionSettings</strong> policy with an <strong style="color:var(--text);font-weight:500;">update_url</strong>. Pick your target browser, then see <strong style="color:var(--text);font-weight:500;">Help</strong> for setup steps.
+                Enforce Latch with your browser&rsquo;s <strong style="color:var(--text);font-weight:500;">ExtensionSettings</strong> OS policy so &ldquo;Remove&rdquo; and the disable toggle stay locked. Latch retrieves its 32-character Store Extension ID automatically&mdash;choose your browser and download the policy file for your OS.
               </p>
             </div>
             <select id="policyBrowserSelect" aria-label="Target Chromium browser for OS policy" style="min-width:172px;height:34px;flex-shrink:0;">
@@ -6620,27 +6921,33 @@ html.dark .dur-num-wrap:focus-within {
               <option value="chromium">Chromium</option>
             </select>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:10px;">
-            <input id="policyExtIdInput" type="text" placeholder="Packed Extension ID (from Extensions page)" />
-            <input id="policyUpdateUrlInput" type="text" value="http://127.0.0.1:8787/update.xml" placeholder="Update XML URL (e.g. http://127.0.0.1:8787/update.xml)" />
+          <div id="policyDetectedIdNote" style="font-size:11px;color:var(--muted);line-height:1.5;"></div>
+          <div id="policyValidationError" style="display:none;font-size:11.5px;color:#ef4444;font-weight:500;"></div>
+          <div id="policyOperaNote" style="display:none;font-size:11px;color:#f59e0b;">
+            Note: Opera / Opera GX does not support Chromium enterprise ExtensionSettings OS policies. Use Chrome, Edge, Brave, Vivaldi, or Chromium for OS-level removal locking.
           </div>
-          <div id="policyLinuxPathNote" style="font-size:11px;color:var(--muted);"></div>
           <div class="row" style="gap:8px;">
-            <button type="button" id="dlUpdateXmlBtn" class="btn-round-outline">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-              <span>update.xml</span>
-            </button>
             <button type="button" class="btn-round-outline policy-dl" data-os="windows">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
               <span>Windows (.reg)</span>
             </button>
-            <button type="button" class="btn-round-outline policy-dl" data-os="macos">
+            <button type="button" class="btn-round-outline policy-dl" data-os="macos-mobileconfig">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+              <span>macOS (.mobileconfig)</span>
+            </button>
+            <button type="button" class="btn-round-outline policy-dl" data-os="macos-plist">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
               <span>macOS (.plist)</span>
             </button>
             <button type="button" class="btn-round-outline policy-dl" data-os="linux">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
               <span>Linux (policies.json)</span>
+            </button>
+          </div>
+          <div style="padding-top:2px;">
+            <button type="button" id="openOsLockHelpLink" style="background:none;border:none;padding:0;color:var(--accent);font-size:12px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
+              <span>View OS lock setup instructions in Help</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
             </button>
           </div>
         </div>
@@ -6675,7 +6982,7 @@ html.dark .dur-num-wrap:focus-within {
               <span class="edited-tag" data-edited-key="bgColor" style="display:none;">Edited</span>
             </div>
             <div class="row" style="gap:10px;">
-              <span id="darkBgLabel" style="font-size:11px;color:var(--muted);text-transform:uppercase;margin-right:4px;">#18191C</span>
+              <span id="darkBgLabel" style="font-size:11px;color:var(--muted);text-transform:uppercase;margin-right:4px;">#0A0A0A</span>
               <div id="darkBgSwatches" class="row" style="gap:10px;"></div>
               <div style="position:relative;display:inline-flex;align-items:center;" id="darkBgPickerWrap">
                 <button type="button" id="darkBgPickerTrigger" class="pipette-btn" aria-label="Open custom background color picker">
@@ -6895,7 +7202,7 @@ html.dark .dur-num-wrap:focus-within {
             <div>
               <div style="font-size:11px;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Step 04</div>
               <div style="font-size:14px;font-weight:600;margin:2px 0 4px;">Enable OS-Level Removal Lock</div>
-              <p style="margin:0;font-size:12px;line-height:1.55;color:var(--muted);font-weight:400;">Pack Latch as a .crx, download update.xml plus your browser&rsquo;s Windows, macOS, or Linux policy from Security, and follow the setup &amp; verification steps below so your browser locks the Remove and Disable controls.</p>
+              <p style="margin:0;font-size:12px;line-height:1.55;color:var(--muted);font-weight:400;">In Security, download your browser&rsquo;s Windows, macOS, or Linux policy and follow the setup steps below so Remove and Disable stay locked.</p>
             </div>
           </div>
           <div class="setting-row" style="padding:16px 24px;align-items:flex-start;justify-content:flex-start;gap:14px;">
@@ -6931,46 +7238,104 @@ html.dark .dur-num-wrap:focus-within {
           </div>
         </div>
 
-        <div class="panel" style="display:flex;flex-direction:column;gap:14px;font-size:12px;color:var(--muted);">
-          <div>
-            <h3 style="margin:0 0 4px;color:var(--text);">OS-Level Extension Removal Lock Instructions</h3>
-            <p style="margin:0;line-height:1.55;">
-              Chromium browsers only allow <strong style="color:var(--text);font-weight:500;">force_installed</strong> policy locking for packed <strong style="color:var(--text);font-weight:500;">.crx</strong> extensions with an <strong style="color:var(--text);font-weight:500;">update_url</strong> (unpacked Developer Mode folders cannot be force-locked by browser policies). Export a backup above first, then follow these steps:
-            </p>
-          </div>
-          <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;line-height:1.55;">
-            <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text);">Part A &mdash; Pack &amp; Host Update Files (One Time)</div>
-            <div><strong style="color:var(--text);font-weight:600;">1. Pack extension:</strong> Open your browser&rsquo;s Extensions page (e.g. <span style="color:var(--text);">chrome://extensions</span>, <span style="color:var(--text);">edge://extensions</span>, or <span style="color:var(--text);">brave://extensions</span>), enable Developer mode, click <strong style="color:var(--text);font-weight:600;">Pack extension</strong>, select your Latch folder, and generate <strong style="color:var(--text);font-weight:600;">latch.crx</strong> + key file. Drop <strong style="color:var(--text);font-weight:600;">latch.crx</strong> into the Extensions page temporarily to copy its exact packed <strong style="color:var(--text);font-weight:600;">Extension ID</strong>.</div>
-            <div><strong style="color:var(--text);font-weight:600;">2. Serve .crx &amp; update.xml:</strong> In <strong style="color:var(--text);font-weight:600;">Security</strong>, select your Chromium browser, paste that Extension ID, download <strong style="color:var(--text);font-weight:600;">update.xml</strong>, and place both <strong style="color:var(--text);font-weight:600;">latch.crx</strong> and <strong style="color:var(--text);font-weight:600;">update.xml</strong> in a local folder served by a background localhost server (e.g. <span style="color:var(--text);">python3 -m http.server 8787</span>) matching your Update XML URL.</div>
-            <div><strong style="color:var(--text);font-weight:600;">3. Confirm it applied:</strong> After installing your OS policy below and completely restarting your browser, open your browser&rsquo;s policy page (e.g. <span style="color:var(--text);">chrome://policy</span> or <span style="color:var(--text);">edge://policy</span>), verify <strong style="color:var(--text);font-weight:600;">ExtensionSettings</strong> appears with status <strong style="color:var(--text);font-weight:600;">OK</strong>, and check the Extensions page &mdash; Latch will show &ldquo;Installed by your organization&rdquo; with <strong style="color:var(--text);font-weight:600;">Remove</strong> and the disable toggle locked gray. Finally, restore your .json backup above!</div>
-          </div>
-          <div class="how-grid" style="margin-bottom:0;gap:12px;">
-            <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;line-height:1.55;">
-              <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text);">Part B &mdash; Install OS Policy</div>
-              <div><strong style="color:var(--text);font-weight:600;">Windows:</strong> Pick your browser in <strong style="color:var(--text);font-weight:600;">Security</strong>, download the <strong style="color:var(--text);font-weight:600;">.reg</strong> file, double-click it to merge into Registry Editor as Administrator, then fully restart your browser (quit tray icon too).</div>
-              <div><strong style="color:var(--text);font-weight:600;">macOS:</strong> Download your browser&rsquo;s <strong style="color:var(--text);font-weight:600;">.plist</strong> from Security (e.g. <span style="color:var(--text);">com.google.Chrome.plist</span>, <span style="color:var(--text);">com.microsoft.Edge.plist</span>, or <span style="color:var(--text);">com.brave.Browser.plist</span>), copy it to <span style="color:var(--text);">/Library/Managed Preferences/</span> via <span style="color:var(--text);">sudo cp</span> with root ownership (<span style="color:var(--text);">sudo chown root:wheel</span>, <span style="color:var(--text);">chmod 644</span>), then quit and reopen the browser.</div>
-              <div><strong style="color:var(--text);font-weight:600;">Linux:</strong> Copy <strong style="color:var(--text);font-weight:600;">latch-linux-policy.json</strong> into your browser&rsquo;s managed policy directory shown in Security (e.g. <span style="color:var(--text);">/etc/opt/chrome/policies/managed</span>, <span style="color:var(--text);">/etc/opt/edge/policies/managed</span>, or <span style="color:var(--text);">/etc/brave/policies/managed</span>) and restart your browser.</div>
+        <div id="osLockHelpCard" class="panel-divide" style="scroll-margin-top:24px;font-size:12px;color:var(--muted);">
+          <div style="padding:18px 24px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div style="flex:1;min-width:220px;">
+              <h3 style="margin:0 0 4px;color:var(--text);">OS-Level Extension Removal Lock</h3>
+              <p style="margin:0;line-height:1.55;">
+                Enforce Latch via your browser&rsquo;s <strong style="color:var(--text);font-weight:500;">ExtensionSettings</strong> OS policy so Remove and Disable controls stay locked.
+              </p>
             </div>
-            <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;line-height:1.55;">
-              <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text);">Part C &mdash; Remove the Lock Later</div>
-              <div><strong style="color:var(--text);font-weight:600;">Windows:</strong> Open Registry Editor (regedit) as Administrator, navigate to your browser&rsquo;s policy key under <span style="color:var(--text);">HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\</span>, delete the <strong style="color:var(--text);font-weight:600;">ExtensionSettings</strong> value, and restart your browser.</div>
-              <div><strong style="color:var(--text);font-weight:600;">macOS:</strong> Run <span style="color:var(--text);">sudo rm</span> on the matching <span style="color:var(--text);">.plist</span> file in <span style="color:var(--text);">/Library/Managed Preferences/</span> in Terminal and restart your browser.</div>
-              <div><strong style="color:var(--text);font-weight:600;">Linux:</strong> Remove the policy file from your browser&rsquo;s <span style="color:var(--text);">policies/managed</span> folder with <span style="color:var(--text);">sudo rm</span> and restart your browser.</div>
+            <select id="osLockHelpOsSelect" aria-label="Select operating system for OS lock instructions" style="min-width:140px;height:34px;flex-shrink:0;">
+              <option value="windows">Windows</option>
+              <option value="macos">macOS</option>
+              <option value="linux">Linux</option>
+            </select>
+          </div>
+
+          <div style="padding:16px 24px;">
+            <div class="how-grid" style="margin-bottom:0;gap:12px;">
+              <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;line-height:1.55;">
+                <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent);">1. Download Policy</div>
+                <div>Open <strong style="color:var(--text);font-weight:600;">Security</strong>, select your browser, and download the file for your OS. Latch retrieves its 32-character Store ID and update URL automatically.</div>
+              </div>
+              <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;line-height:1.55;">
+                <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent);">2. Restart &amp; Verify</div>
+                <div>After applying, restart your browser completely and check <span style="color:var(--text);">chrome://policy</span> (Status: <strong style="color:var(--text);font-weight:600;">OK</strong>). On <span style="color:var(--text);">chrome://extensions</span>, Latch will show &ldquo;Installed by your organization&rdquo;.</div>
+              </div>
+            </div>
+          </div>
+
+          <div data-os-guide="windows" style="padding:16px 24px;display:flex;flex-direction:column;gap:10px;line-height:1.55;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:14px;font-weight:500;color:var(--text);">Windows</span>
+              <span style="font-size:11px;color:var(--muted);">.reg Registry Policy</span>
+            </div>
+            <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;">
+              <div><strong style="color:var(--text);font-weight:600;">Install:</strong> Double-click the downloaded <span style="color:var(--text);">.reg</span> file to merge it into Registry Editor as Administrator, then restart your browser completely (quit any background tray icon too).</div>
+              <div><strong style="color:var(--text);font-weight:600;">Non-domain PCs:</strong> On non-domain Windows PCs, if Chrome ignores local <span style="color:var(--text);">force_installed</span> policies, enroll the browser in free Chrome Enterprise Core.</div>
+              <div><strong style="color:var(--text);font-weight:600;">Remove later:</strong> Open <span style="color:var(--text);">regedit</span> as Administrator, go to <span style="color:var(--text);">HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\</span>, delete <span style="color:var(--text);">ExtensionSettings</span> under your browser key, and restart.</div>
+            </div>
+          </div>
+
+          <div data-os-guide="macos" style="padding:16px 24px;display:none;flex-direction:column;gap:10px;line-height:1.55;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:14px;font-weight:500;color:var(--text);">macOS</span>
+              <span style="font-size:11px;color:var(--muted);">.mobileconfig or .plist</span>
+            </div>
+            <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;">
+              <div><strong style="color:var(--text);font-weight:600;">Install (recommended):</strong> Download <span style="color:var(--text);">macOS (.mobileconfig)</span>, double-click it, and install it under <strong style="color:var(--text);font-weight:600;">System Settings &rarr; Privacy &amp; Security &rarr; Profiles / Device Management</strong>, then quit and reopen your browser.</div>
+              <div><strong style="color:var(--text);font-weight:600;">Alternative (.plist):</strong> Copy the <span style="color:var(--text);">.plist</span> to <span style="color:var(--text);">/Library/Managed Preferences/</span>, run <span style="color:var(--text);">sudo chown root:wheel</span>, <span style="color:var(--text);">chmod 644</span>, and <span style="color:var(--text);">sudo killall cfprefsd</span>, then restart.</div>
+              <div><strong style="color:var(--text);font-weight:600;">Remove later:</strong> Remove <span style="color:var(--text);">Latch Extension Lock Policy</span> in <strong style="color:var(--text);font-weight:600;">System Settings &rarr; Profiles</strong> (or remove the <span style="color:var(--text);">.plist</span> with <span style="color:var(--text);">sudo rm</span> and <span style="color:var(--text);">sudo killall cfprefsd</span>) and restart.</div>
+            </div>
+          </div>
+
+          <div data-os-guide="linux" style="padding:16px 24px;display:none;flex-direction:column;gap:10px;line-height:1.55;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:14px;font-weight:500;color:var(--text);">Linux</span>
+              <span style="font-size:11px;color:var(--muted);">policies.json</span>
+            </div>
+            <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
+              <div><strong style="color:var(--text);font-weight:600;">Install:</strong> Copy <span style="color:var(--text);">latch-linux-policy.json</span> into your browser&rsquo;s managed policy folder (create with <span style="color:var(--text);">sudo mkdir -p</span> if needed), then restart your browser completely:</div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px;font-size:11px;">
+                <div style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span style="font-weight:500;color:var(--text);">Google Chrome</span>
+                  <span style="font-family:monospace;color:var(--muted);">/etc/opt/chrome/policies/managed</span>
+                </div>
+                <div style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span style="font-weight:500;color:var(--text);">Microsoft Edge</span>
+                  <span style="font-family:monospace;color:var(--muted);">/etc/opt/edge/policies/managed</span>
+                </div>
+                <div style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span style="font-weight:500;color:var(--text);">Brave</span>
+                  <span style="font-family:monospace;color:var(--muted);">/etc/brave/policies/managed</span>
+                </div>
+                <div style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span style="font-weight:500;color:var(--text);">Vivaldi</span>
+                  <span style="font-family:monospace;color:var(--muted);">/etc/vivaldi/policies/managed</span>
+                </div>
+                <div style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span style="font-weight:500;color:var(--text);">Chromium</span>
+                  <span style="font-family:monospace;color:var(--muted);">/etc/chromium/policies/managed</span>
+                </div>
+              </div>
+              <div style="font-size:11px;">Linux folder for Google Chrome: <span style="color:var(--text);">/etc/opt/chrome/policies/managed</span> &middot; After applying, restart your browser completely and check <span style="color:var(--text);">chrome://policy</span> (Status: <span style="color:var(--text);">OK</span>).</div>
+              <div><strong style="color:var(--text);font-weight:600;">Remove later:</strong> Delete the policy file from that <span style="color:var(--text);">policies/managed</span> folder with <span style="color:var(--text);">sudo rm</span> and restart your browser.</div>
             </div>
           </div>
         </div>
 
         <div class="panel" style="display:flex;flex-direction:column;gap:12px;font-size:12px;color:var(--muted);">
           <div>
-            <h3 style="margin:0 0 4px;color:var(--text);">Updating Latch Without Creating a Duplicate Extension</h3>
+            <h3 style="margin:0 0 4px;color:var(--text);">Updating Latch Without Losing Setup</h3>
             <p style="margin:0;line-height:1.55;">
-              Chromium browsers derive an unpacked extension&rsquo;s ID from its folder location on disk. Extracting an update into a brand-new folder and clicking &ldquo;Load unpacked&rdquo; registers a separate extension with empty storage. To update cleanly while keeping all your passwords, rules, and theme intact:
+              When Latch updates through the Chrome Web Store, Chrome preserves your Extension ID and local storage automatically&mdash;your Master Password, Recovery Questions, rules, and theme stay intact with no re-setup needed.
             </p>
           </div>
           <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;line-height:1.55;">
-            <div><strong style="color:var(--text);font-weight:600;">1. Replace files in the same folder:</strong> Unzip the updated download directly over your existing Latch extension folder (overwrite the old files).</div>
-            <div><strong style="color:var(--text);font-weight:600;">2. Reload instead of Load unpacked:</strong> Open your browser&rsquo;s Extensions page and click the <strong style="color:var(--text);font-weight:600;">Reload (&#8635;)</strong> icon on your existing Latch card. Your browser preserves the exact Extension ID and all saved data.</div>
-            <div><strong style="color:var(--text);font-weight:600;">3. Moving folders or browsers:</strong> Use <strong style="color:var(--text);font-weight:600;">Backup &amp; Restore</strong> right above to export your setup to a .json file and import it into any fresh install in one click.</div>
+            <div><strong style="color:var(--text);font-weight:600;">1. Automatic Store updates:</strong> New Chrome Web Store releases update seamlessly in place without resetting your configuration.</div>
+            <div><strong style="color:var(--text);font-weight:600;">2. Unpacked testing:</strong> If loading an unpacked folder locally, overwrite the same folder and click <strong style="color:var(--text);font-weight:600;">Reload (&#8635;)</strong> on <span style="color:var(--text);">chrome://extensions</span> instead of loading a new folder.</div>
+            <div><strong style="color:var(--text);font-weight:600;">3. Moving browsers or devices:</strong> Use <strong style="color:var(--text);font-weight:600;">Backup &amp; Restore</strong> right above to export your setup to a .json file and import it anywhere in one click.</div>
           </div>
         </div>
 
@@ -7110,7 +7475,7 @@ html.dark .dur-num-wrap:focus-within {
           </div>
           <div class="setting-row" style="padding:14px 24px;">
             <span style="font-size:14px;font-weight:500;">OS-Level Extension Removal Lock</span>
-            <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Generates update.xml and Chromium ExtensionSettings OS policies (.reg, .plist, policies.json) for Chrome, Edge, Brave, Vivaldi, Opera, and Chromium so packed .crx installs lock Remove and Disable controls.</span>
+            <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Generates Chromium ExtensionSettings OS policies (.reg, .mobileconfig, .plist, policies.json) for Chrome, Edge, Brave, Vivaldi, and Chromium so store-installed Latch extensions lock Remove and Disable controls.</span>
           </div>
 
           <div style="padding:10px 24px;background:var(--surface-2);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent);">Theme &amp; Lock Screen</div>
@@ -7162,9 +7527,12 @@ html.dark .dur-num-wrap:focus-within {
 
     <div class="bottom-bar auth-pending">
       <nav class="dock" aria-label="Settings sections">
-        <button id="lockSettingsNowBtn" class="dock-lock-btn" type="button" title="Lock extension settings now" aria-label="Lock extension settings now">
-          ${LOCK_ICON_SVG}
-        </button>
+        <span class="hover-tip">
+          <button id="lockSettingsNowBtn" class="dock-lock-btn" type="button" aria-label="Lock extension settings now">
+            ${LOCK_ICON_SVG}
+          </button>
+          <div class="tip-box tip-left">Lock extension settings now</div>
+        </span>
         <span class="dock-sep" aria-hidden="true"></span>
         <div id="dockActiveBg" class="dock-active-bg"></div>
         <button type="button" class="dock-btn active" data-sec="rules">
@@ -7198,6 +7566,29 @@ html.dark .dur-num-wrap:focus-within {
           <button id="saveChangesBtn" class="save-dock-btn" type="button" disabled>Save Changes</button>
           <span id="saveGroupSep" class="save-group-sep" aria-hidden="true"></span>
           <button id="saveMenuTrigger" class="save-drop-btn" type="button" aria-label="View pending changes" aria-expanded="false">${CHEV_DOWN_SVG}</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="optionsUpdateNoticeModal" class="update-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="optionsUpdateNoticeTitle">
+      <div class="update-modal-card">
+        <div class="update-modal-head">
+          <div class="update-modal-brand">
+            <span class="update-modal-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${LATCH_OUTLINE_LOCK_PATH}"/></svg>
+            </span>
+            <div style="min-width:0;">
+              <div id="optionsUpdateNoticeTitle" class="update-modal-title">Latch updated to v1.1.0</div>
+              <div id="optionsUpdateNoticeSub" class="update-modal-sub">Changes since the previous build</div>
+            </div>
+          </div>
+          <button id="optionsUpdateNoticeClose" class="update-modal-close" type="button" aria-label="Dismiss update notice">
+            ${CLEAR_X_SVG}
+          </button>
+        </div>
+        <ul id="optionsUpdateNoticeList" class="update-modal-list"></ul>
+        <div style="display:flex;justify-content:flex-end;">
+          <button id="optionsUpdateNoticeAck" class="btn-primary" type="button">Got it</button>
         </div>
       </div>
     </div>
@@ -8192,10 +8583,35 @@ html.dark .dur-num-wrap:focus-within {
 
   const toggleAddOptsBtn = document.getElementById('toggleAddOptsBtn');
   const addRuleOpts = document.getElementById('addRuleOpts');
+  let addOptsSettleTimer = null;
+  const setAddOptsOpen = (open) => {
+    if (!addRuleOpts || !toggleAddOptsBtn) return;
+    if (addOptsSettleTimer) {
+      clearTimeout(addOptsSettleTimer);
+      addOptsSettleTimer = null;
+    }
+    if (open) {
+      addRuleOpts.classList.remove('settled');
+      void addRuleOpts.offsetHeight;
+      addRuleOpts.classList.add('open');
+      toggleAddOptsBtn.classList.add('active');
+      toggleAddOptsBtn.setAttribute('aria-expanded', 'true');
+      addOptsSettleTimer = setTimeout(() => {
+        addOptsSettleTimer = null;
+        if (addRuleOpts.classList.contains('open')) {
+          addRuleOpts.classList.add('settled');
+        }
+      }, 300);
+    } else {
+      addRuleOpts.classList.remove('settled');
+      void addRuleOpts.offsetHeight;
+      addRuleOpts.classList.remove('open');
+      toggleAddOptsBtn.classList.remove('active');
+      toggleAddOptsBtn.setAttribute('aria-expanded', 'false');
+    }
+  };
   toggleAddOptsBtn.addEventListener('click', () => {
-    const isOpen = addRuleOpts.classList.toggle('open');
-    toggleAddOptsBtn.classList.toggle('active', isOpen);
-    toggleAddOptsBtn.setAttribute('aria-expanded', String(isOpen));
+    setAddOptsOpen(!addRuleOpts.classList.contains('open'));
   });
 
   const newPatternEl = document.getElementById('newPattern');
@@ -8786,6 +9202,7 @@ html.dark .dur-num-wrap:focus-within {
 
     let latestModel = null;
     let latestSnap = null;
+    let drawerWrap = null;
     let drawer = null;
     let drawerCtrl = null;
 
@@ -8819,6 +9236,10 @@ html.dark .dur-num-wrap:focus-within {
     };
 
     const mountDrawer = (g, snap) => {
+      drawerWrap = document.createElement('div');
+      drawerWrap.className = 'rule-drawer-collapse';
+      const drawerClip = document.createElement('div');
+      drawerClip.className = 'rule-drawer-clip';
       drawer = document.createElement('div');
       drawer.className = 'rule-drawer';
       const inner = document.createElement('div');
@@ -9203,7 +9624,10 @@ html.dark .dur-num-wrap:focus-within {
       inner.appendChild(stack);
       drawer.appendChild(inner);
       drawer.appendChild(guardFeedbackEl);
+      drawerClip.appendChild(drawer);
+      drawerWrap.appendChild(drawerClip);
 
+      let closeTimer = null;
       drawerCtrl = {
         sync(curG, curSnap) {
           syncGuardFeedbackEl();
@@ -9248,9 +9672,35 @@ html.dark .dur-num-wrap:focus-within {
             if (tsSel._latchDropdownCtrl) tsSel._latchDropdownCtrl.sync();
           }
         },
+        open() {
+          if (closeTimer) {
+            clearTimeout(closeTimer);
+            closeTimer = null;
+          }
+          if (drawerWrap) {
+            void drawerWrap.offsetHeight;
+            drawerWrap.classList.add('open');
+          }
+        },
+        close() {
+          if (closeTimer || !drawerWrap) return;
+          if (colorPopCtrl && colorPopCtrl.pop && colorPopCtrl.pop.classList.contains('open')) {
+            closeColorPopover(colorPopCtrl.pop);
+          }
+          drawerWrap.classList.remove('open');
+          closeTimer = setTimeout(() => {
+            closeTimer = null;
+            if (drawerCtrl) drawerCtrl.destroy();
+          }, 300);
+        },
         destroy() {
+          if (closeTimer) {
+            clearTimeout(closeTimer);
+            closeTimer = null;
+          }
           if (colorPopCtrl && colorPopCtrl.pop) colorPopCtrl.pop.remove();
-          if (drawer) drawer.remove();
+          if (drawerWrap) drawerWrap.remove();
+          drawerWrap = null;
           drawer = null;
           drawerCtrl = null;
         },
@@ -9276,12 +9726,18 @@ html.dark .dur-num-wrap:focus-within {
       if (isExpanded) {
         if (!drawer) {
           mountDrawer(g, snap);
-          entry.appendChild(drawer);
+          entry.appendChild(drawerWrap);
         }
         drawerCtrl.sync(g, snap);
+        drawerCtrl.open();
       } else if (drawerCtrl) {
-        drawerCtrl.destroy();
+        drawerCtrl.close();
       }
+    };
+
+    entry._destroy = () => {
+      if (drawerCtrl) drawerCtrl.destroy();
+      entry.remove();
     };
 
     return entry;
@@ -9442,6 +9898,7 @@ html.dark .dur-num-wrap:focus-within {
     let latestRule = null;
     let latestGlobals = null;
     let latestSavedRule = null;
+    let drawerWrap = null;
     let drawer = null;
     let drawerCtrl = null;
 
@@ -9505,6 +9962,10 @@ html.dark .dur-num-wrap:focus-within {
     };
 
     const mountDrawer = (rule, globals) => {
+      drawerWrap = document.createElement('div');
+      drawerWrap.className = 'rule-drawer-collapse';
+      const drawerClip = document.createElement('div');
+      drawerClip.className = 'rule-drawer-clip';
       drawer = document.createElement('div');
       drawer.className = 'rule-drawer';
       const inner = document.createElement('div');
@@ -9978,8 +10439,11 @@ html.dark .dur-num-wrap:focus-within {
       excRow.appendChild(excAddWrap);
       drawer.appendChild(ruleFeedbackEl);
       drawer.appendChild(excRow);
+      drawerClip.appendChild(drawer);
+      drawerWrap.appendChild(drawerClip);
 
       let lastExcKey = null;
+      let closeTimer = null;
       drawerCtrl = {
         sync(curRule, curGlobals, curSavedRule) {
           syncRuleFeedbackEl();
@@ -10043,9 +10507,35 @@ html.dark .dur-num-wrap:focus-within {
             syncExcChips(curRule, curSavedRule);
           }
         },
+        open() {
+          if (closeTimer) {
+            clearTimeout(closeTimer);
+            closeTimer = null;
+          }
+          if (drawerWrap) {
+            void drawerWrap.offsetHeight;
+            drawerWrap.classList.add('open');
+          }
+        },
+        close() {
+          if (closeTimer || !drawerWrap) return;
+          if (colorPopCtrl && colorPopCtrl.pop && colorPopCtrl.pop.classList.contains('open')) {
+            closeColorPopover(colorPopCtrl.pop);
+          }
+          drawerWrap.classList.remove('open');
+          closeTimer = setTimeout(() => {
+            closeTimer = null;
+            if (drawerCtrl) drawerCtrl.destroy();
+          }, 300);
+        },
         destroy() {
+          if (closeTimer) {
+            clearTimeout(closeTimer);
+            closeTimer = null;
+          }
           if (colorPopCtrl && colorPopCtrl.pop) colorPopCtrl.pop.remove();
-          if (drawer) drawer.remove();
+          if (drawerWrap) drawerWrap.remove();
+          drawerWrap = null;
           drawer = null;
           drawerCtrl = null;
         },
@@ -10095,11 +10585,12 @@ html.dark .dur-num-wrap:focus-within {
       if (isExpanded) {
         if (!drawer) {
           mountDrawer(rule, globals);
-          entry.appendChild(drawer);
+          entry.appendChild(drawerWrap);
         }
         drawerCtrl.sync(rule, globals, savedRule);
+        drawerCtrl.open();
       } else if (drawerCtrl) {
-        drawerCtrl.destroy();
+        drawerCtrl.close();
       }
     };
 
@@ -10319,9 +10810,7 @@ html.dark .dur-num-wrap:focus-within {
       return;
     }
     if (authType === 'custom-pin' && pin.length < 4) {
-      addRuleOpts.classList.add('open');
-      toggleAddOptsBtn.classList.add('active');
-      toggleAddOptsBtn.setAttribute('aria-expanded', 'true');
+      setAddOptsOpen(true);
       errEl.textContent = 'Custom password must be at least 4 characters.';
       const pinField = document.getElementById('newPin');
       if (pinField) pinField.focus();
@@ -10793,11 +11282,13 @@ html.dark .dur-num-wrap:focus-within {
   });
 
   // OS policy fields
+  const CHROME_WEBSTORE_UPDATE_URL = 'https://clients2.google.com/service/update2/crx';
   const CHROMIUM_POLICY_TARGETS = {
     chrome: {
       label: 'Google Chrome',
       regKey: 'HKEY_LOCAL_MACHINE\\\\SOFTWARE\\\\Policies\\\\Google\\\\Chrome',
       plistName: 'com.google.Chrome.plist',
+      payloadType: 'com.google.Chrome',
       linuxDir: '/etc/opt/chrome/policies/managed',
       regFile: 'latch-chrome-windows-policy.reg',
     },
@@ -10805,6 +11296,7 @@ html.dark .dur-num-wrap:focus-within {
       label: 'Microsoft Edge',
       regKey: 'HKEY_LOCAL_MACHINE\\\\SOFTWARE\\\\Policies\\\\Microsoft\\\\Edge',
       plistName: 'com.microsoft.Edge.plist',
+      payloadType: 'com.microsoft.Edge',
       linuxDir: '/etc/opt/edge/policies/managed',
       regFile: 'latch-edge-windows-policy.reg',
     },
@@ -10812,6 +11304,7 @@ html.dark .dur-num-wrap:focus-within {
       label: 'Brave',
       regKey: 'HKEY_LOCAL_MACHINE\\\\SOFTWARE\\\\Policies\\\\BraveSoftware\\\\Brave',
       plistName: 'com.brave.Browser.plist',
+      payloadType: 'com.brave.Browser',
       linuxDir: '/etc/brave/policies/managed',
       regFile: 'latch-brave-windows-policy.reg',
     },
@@ -10819,6 +11312,7 @@ html.dark .dur-num-wrap:focus-within {
       label: 'Vivaldi',
       regKey: 'HKEY_LOCAL_MACHINE\\\\SOFTWARE\\\\Policies\\\\Vivaldi',
       plistName: 'com.vivaldi.Vivaldi.plist',
+      payloadType: 'com.vivaldi.Vivaldi',
       linuxDir: '/etc/vivaldi/policies/managed',
       regFile: 'latch-vivaldi-windows-policy.reg',
     },
@@ -10826,6 +11320,7 @@ html.dark .dur-num-wrap:focus-within {
       label: 'Opera / Opera GX',
       regKey: 'HKEY_LOCAL_MACHINE\\\\SOFTWARE\\\\Policies\\\\Opera Software',
       plistName: 'com.operasoftware.Opera.plist',
+      payloadType: 'com.operasoftware.Opera',
       linuxDir: '/etc/opera/policies/managed',
       regFile: 'latch-opera-windows-policy.reg',
     },
@@ -10833,12 +11328,30 @@ html.dark .dur-num-wrap:focus-within {
       label: 'Chromium',
       regKey: 'HKEY_LOCAL_MACHINE\\\\SOFTWARE\\\\Policies\\\\Chromium',
       plistName: 'org.chromium.Chromium.plist',
+      payloadType: 'org.chromium.Chromium',
       linuxDir: '/etc/chromium/policies/managed',
       regFile: 'latch-chromium-windows-policy.reg',
     },
   };
   const policyBrowserSelect = document.getElementById('policyBrowserSelect');
-  const policyLinuxPathNote = document.getElementById('policyLinuxPathNote');
+  const policyOperaNote = document.getElementById('policyOperaNote');
+  const policyDetectedIdNote = document.getElementById('policyDetectedIdNote');
+  const policyValidationError = document.getElementById('policyValidationError');
+  const openOsLockHelpLink = document.getElementById('openOsLockHelpLink');
+
+  const normalizeExtId = (raw) => {
+    const trimmed = String(raw || '').trim();
+    const match = trimmed.match(/\\b([a-p]{32})\\b/i);
+    return match ? match[1].toLowerCase() : trimmed;
+  };
+  const genUuidV4 = () => {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID().toUpperCase();
+    }
+    return 'XXXXXXXX-XXXX-4XXX-8XXX-XXXXXXXXXXXX'.replace(/[X]/g, () =>
+      Math.floor(Math.random() * 16).toString(16).toUpperCase()
+    );
+  };
   const detectDefaultPolicyTarget = () => {
     const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
     if (/Edg\\//i.test(ua)) return 'edge';
@@ -10848,79 +11361,173 @@ html.dark .dur-num-wrap:focus-within {
     if (/Chromium/i.test(ua)) return 'chromium';
     return 'chrome';
   };
-  const updatePolicyPathNote = () => {
+  const updatePolicyOperaState = () => {
     const key = (policyBrowserSelect && policyBrowserSelect.value) || 'chrome';
-    const cfg = CHROMIUM_POLICY_TARGETS[key] || CHROMIUM_POLICY_TARGETS.chrome;
-    if (policyLinuxPathNote) {
-      policyLinuxPathNote.innerHTML =
-        'Linux managed policy folder for <strong style="color:var(--text);font-weight:500;">' +
-        escapeHtml(cfg.label) +
-        '</strong>: <span style="color:var(--text);">' +
-        escapeHtml(cfg.linuxDir) +
-        '</span>';
+    if (policyOperaNote) {
+      policyOperaNote.style.display = key === 'opera' ? 'block' : 'none';
     }
   };
   if (policyBrowserSelect) {
     policyBrowserSelect.value = detectDefaultPolicyTarget();
-    updatePolicyPathNote();
-    policyBrowserSelect.addEventListener('change', updatePolicyPathNote);
+    updatePolicyOperaState();
+    policyBrowserSelect.addEventListener('change', updatePolicyOperaState);
   }
-
-  const policyExtIdInput = document.getElementById('policyExtIdInput');
-  const policyUpdateUrlInput = document.getElementById('policyUpdateUrlInput');
-  if (policyExtIdInput && chrome.runtime && chrome.runtime.id && !policyExtIdInput.value) {
-    policyExtIdInput.value = chrome.runtime.id;
-  }
-
-  const getPolicyVars = () => ({
-    extId: (policyExtIdInput && policyExtIdInput.value.trim()) || (chrome.runtime && chrome.runtime.id) || 'YOUR_PACKED_EXTENSION_ID',
-    updateUrl: (policyUpdateUrlInput && policyUpdateUrlInput.value.trim()) || 'http://127.0.0.1:8787/update.xml',
-  });
-
-  // update.xml download
-  const dlUpdateXmlBtn = document.getElementById('dlUpdateXmlBtn');
-  if (dlUpdateXmlBtn) {
-    dlUpdateXmlBtn.addEventListener('click', () => {
-      const { extId, updateUrl } = getPolicyVars();
-      const slashIdx = updateUrl.lastIndexOf('/');
-      const baseUrl = slashIdx > 8 ? updateUrl.slice(0, slashIdx) : updateUrl;
-      const xml = "<?xml version='1.0' encoding='UTF-8'?>\\n" +
-        "<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>\\n" +
-        "  <app appid='" + extId + "'>\\n" +
-        "    <updatecheck codebase='" + baseUrl + "/latch.crx' version='1.0.0' />\\n" +
-        "  </app>\\n" +
-        "</gupdate>\\n";
-      const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
-      const u = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = u;
-      a.download = 'update.xml';
-      a.click();
-      URL.revokeObjectURL(u);
+  if (openOsLockHelpLink) {
+    openOsLockHelpLink.addEventListener('click', () => {
+      const helpDockBtn = document.querySelector('.dock-btn[data-sec="how-it-works"]');
+      if (helpDockBtn) helpDockBtn.click();
+      requestAnimationFrame(() => {
+        const card = document.getElementById('osLockHelpCard');
+        if (card && typeof card.scrollIntoView === 'function') {
+          card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
     });
   }
+
+  const osLockHelpOsSelect = document.getElementById('osLockHelpOsSelect');
+  const osGuideBlocks = document.querySelectorAll('[data-os-guide]');
+  const detectDefaultHelpOs = () => {
+    if (typeof navigator === 'undefined') return 'windows';
+    const hint = ((navigator.platform || '') + ' ' + (navigator.userAgent || '')).trim();
+    if (/Mac|Darwin/i.test(hint)) return 'macos';
+    if (/Linux|X11/i.test(hint) && !/Android/i.test(hint)) return 'linux';
+    return 'windows';
+  };
+  const syncOsGuideVisibility = () => {
+    const selectedOs = (osLockHelpOsSelect && osLockHelpOsSelect.value) || 'windows';
+    osGuideBlocks.forEach((el) => {
+      el.style.display = el.getAttribute('data-os-guide') === selectedOs ? 'flex' : 'none';
+    });
+  };
+  if (osLockHelpOsSelect) {
+    osLockHelpOsSelect.value = detectDefaultHelpOs();
+    syncOsGuideVisibility();
+    osLockHelpOsSelect.addEventListener('change', syncOsGuideVisibility);
+    if (window.LatchDropdown) {
+      window.LatchDropdown.enhance(osLockHelpOsSelect, {
+        variant: 'default',
+        menuAlign: 'right',
+        minMenuWidth: 140,
+      });
+    }
+  }
+
+  const runtimeManifest =
+    typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getManifest === 'function'
+      ? chrome.runtime.getManifest()
+      : null;
+  const detectedManifestUpdateUrl =
+    runtimeManifest && typeof runtimeManifest.update_url === 'string' && runtimeManifest.update_url.trim()
+      ? runtimeManifest.update_url.trim()
+      : CHROME_WEBSTORE_UPDATE_URL;
+  const detectedRuntimeExtId =
+    typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.id === 'string'
+      ? normalizeExtId(chrome.runtime.id)
+      : '';
+
+  if (policyDetectedIdNote) {
+    if (/^[a-p]{32}$/.test(detectedRuntimeExtId)) {
+      policyDetectedIdNote.innerHTML =
+        'Detected Extension ID: <span style="color:var(--text);font-family:monospace;">' +
+        escapeHtml(detectedRuntimeExtId) +
+        '</span>';
+    } else {
+      policyDetectedIdNote.textContent = 'Extension ID could not be detected automatically.';
+    }
+  }
+
+  const getValidatedPolicyVars = () => {
+    if (!/^[a-p]{32}$/.test(detectedRuntimeExtId)) {
+      if (policyValidationError) {
+        policyValidationError.textContent =
+          'Could not detect a valid 32-character Extension ID from this browser install.';
+        policyValidationError.style.display = 'block';
+      }
+      return null;
+    }
+    if (policyValidationError) policyValidationError.style.display = 'none';
+    return { extId: detectedRuntimeExtId, updateUrl: detectedManifestUpdateUrl };
+  };
 
   // Policy downloads
   document.querySelectorAll('.policy-dl').forEach((btn) => {
     btn.addEventListener('click', () => {
+      const vars = getValidatedPolicyVars();
+      if (!vars) return;
       const os = btn.dataset.os;
       const browserKey = (policyBrowserSelect && policyBrowserSelect.value) || 'chrome';
       const targetCfg = CHROMIUM_POLICY_TARGETS[browserKey] || CHROMIUM_POLICY_TARGETS.chrome;
-      const { extId, updateUrl } = getPolicyVars();
-      const policyObj = {
-        [extId]: {
-          installation_mode: 'force_installed',
-          update_url: updateUrl,
-          toolbar_pin: 'force_pinned',
-        },
-      };
+      const { extId, updateUrl } = vars;
+      const isEdge = browserKey === 'edge';
+      const ruleEntry = isEdge
+        ? {
+            installation_mode: 'force_installed',
+            update_url: updateUrl,
+            toolbar_state: 'force_shown',
+          }
+        : {
+            installation_mode: 'force_installed',
+            update_url: updateUrl,
+            toolbar_pin: 'force_pinned',
+          };
+      const policyObj = { [extId]: ruleEntry };
+      const toolbarKey = isEdge ? 'toolbar_state' : 'toolbar_pin';
+      const toolbarVal = isEdge ? 'force_shown' : 'force_pinned';
       let name = 'latch-linux-policy.json';
       let content = JSON.stringify({ ExtensionSettings: policyObj }, null, 2);
       if (os === 'windows') {
         name = targetCfg.regFile;
         const escapedJson = JSON.stringify(policyObj).replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"');
         content = 'Windows Registry Editor Version 5.00\\r\\n\\r\\n[' + targetCfg.regKey + ']\\r\\n"ExtensionSettings"="' + escapedJson + '"\\r\\n';
-      } else if (os === 'macos') {
+      } else if (os === 'macos-mobileconfig') {
+        name = 'latch-' + browserKey + '-policy.mobileconfig';
+        content = '<?xml version="1.0" encoding="UTF-8"?>\\n' +
+          '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\\n' +
+          '<plist version="1.0">\\n' +
+          '<dict>\\n' +
+          '  <key>PayloadContent</key>\\n' +
+          '  <array>\\n' +
+          '    <dict>\\n' +
+          '      <key>ExtensionSettings</key>\\n' +
+          '      <dict>\\n' +
+          '        <key>' + extId + '</key>\\n' +
+          '        <dict>\\n' +
+          '          <key>installation_mode</key>\\n' +
+          '          <string>force_installed</string>\\n' +
+          '          <key>update_url</key>\\n' +
+          '          <string>' + updateUrl + '</string>\\n' +
+          '          <key>' + toolbarKey + '</key>\\n' +
+          '          <string>' + toolbarVal + '</string>\\n' +
+          '        </dict>\\n' +
+          '      </dict>\\n' +
+          '      <key>PayloadDisplayName</key>\\n' +
+          '      <string>Latch Removal Lock (' + targetCfg.label + ')</string>\\n' +
+          '      <key>PayloadIdentifier</key>\\n' +
+          '      <string>com.latch.policy.' + targetCfg.payloadType + '</string>\\n' +
+          '      <key>PayloadType</key>\\n' +
+          '      <string>' + targetCfg.payloadType + '</string>\\n' +
+          '      <key>PayloadUUID</key>\\n' +
+          '      <string>' + genUuidV4() + '</string>\\n' +
+          '      <key>PayloadVersion</key>\\n' +
+          '      <integer>1</integer>\\n' +
+          '    </dict>\\n' +
+          '  </array>\\n' +
+          '  <key>PayloadDisplayName</key>\\n' +
+          '  <string>Latch Extension Lock Policy</string>\\n' +
+          '  <key>PayloadIdentifier</key>\\n' +
+          '  <string>com.latch.profile.' + browserKey + '</string>\\n' +
+          '  <key>PayloadScope</key>\\n' +
+          '  <string>System</string>\\n' +
+          '  <key>PayloadType</key>\\n' +
+          '  <string>Configuration</string>\\n' +
+          '  <key>PayloadUUID</key>\\n' +
+          '  <string>' + genUuidV4() + '</string>\\n' +
+          '  <key>PayloadVersion</key>\\n' +
+          '  <integer>1</integer>\\n' +
+          '</dict>\\n' +
+          '</plist>\\n';
+      } else if (os === 'macos-plist') {
         name = targetCfg.plistName;
         content = '<?xml version="1.0" encoding="UTF-8"?>\\n' +
           '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\\n' +
@@ -10934,8 +11541,8 @@ html.dark .dur-num-wrap:focus-within {
           '      <string>force_installed</string>\\n' +
           '      <key>update_url</key>\\n' +
           '      <string>' + updateUrl + '</string>\\n' +
-          '      <key>toolbar_pin</key>\\n' +
-          '      <string>force_pinned</string>\\n' +
+          '      <key>' + toolbarKey + '</key>\\n' +
+          '      <string>' + toolbarVal + '</string>\\n' +
           '    </dict>\\n' +
           '  </dict>\\n' +
           '</dict>\\n' +
@@ -11064,7 +11671,7 @@ html.dark .dur-num-wrap:focus-within {
           profileLockColor: typeof rawCfg.settings.profileLockColor === 'string' && rawCfg.settings.profileLockColor.startsWith('#') ? rawCfg.settings.profileLockColor : null,
           lockOnStartup: true,
           lockOnScreenLock: rawCfg.settings.lockOnScreenLock !== false,
-          lockSettingsWithMaster: Boolean(rawCfg.settings.lockSettingsWithMaster),
+          lockSettingsWithMaster: rawCfg.settings.lockSettingsWithMaster !== false,
           settingsLockColor: typeof rawCfg.settings.settingsLockColor === 'string' && rawCfg.settings.settingsLockColor.startsWith('#') ? rawCfg.settings.settingsLockColor : null,
           settingsLockIdleMinutes: typeof rawCfg.settings.settingsLockIdleMinutes === 'number' ? rawCfg.settings.settingsLockIdleMinutes : 0,
           settingsLockStealthMode:
@@ -11983,6 +12590,69 @@ html.dark .dur-num-wrap:focus-within {
     }, 80);
   }
   requestAnimationFrame(positionDockPill);
+
+  const optionsUpdateModal = document.getElementById('optionsUpdateNoticeModal');
+  const optionsUpdateTitle = document.getElementById('optionsUpdateNoticeTitle');
+  const optionsUpdateSub = document.getElementById('optionsUpdateNoticeSub');
+  const optionsUpdateList = document.getElementById('optionsUpdateNoticeList');
+  const optionsUpdateClose = document.getElementById('optionsUpdateNoticeClose');
+  const optionsUpdateAck = document.getElementById('optionsUpdateNoticeAck');
+
+  const dismissOptionsUpdateNotice = async () => {
+    if (optionsUpdateModal) optionsUpdateModal.classList.remove('open');
+    await chrome.storage.local.remove('latchPendingUpdateNotice').catch(() => {});
+    chrome.action.setBadgeText({ text: '' }).catch(() => {});
+  };
+
+  try {
+    const noticeRes = await chrome.storage.local.get(['latchPendingUpdateNotice']);
+    const notice = noticeRes && noticeRes.latchPendingUpdateNotice;
+    if (notice && notice.version && optionsUpdateModal && !document.body.classList.contains('needs-setup')) {
+      const notes = Array.isArray(notice.notes) && notice.notes.length
+        ? notice.notes
+        : (Array.isArray(LatchCrypto.RELEASE_NOTES) ? LatchCrypto.RELEASE_NOTES : []);
+      if (optionsUpdateTitle) {
+        optionsUpdateTitle.textContent = 'Latch updated to v' + notice.version;
+      }
+      if (optionsUpdateSub) {
+        optionsUpdateSub.textContent = notice.previousVersion
+          ? 'Updated from v' + notice.previousVersion + ' · Your passwords, rules & theme are preserved'
+          : 'Changes since the previous build';
+      }
+      if (optionsUpdateList) {
+        optionsUpdateList.innerHTML = '';
+        notes.forEach((item) => {
+          const li = document.createElement('li');
+          const dot = document.createElement('span');
+          dot.className = 'update-modal-dot';
+          const txt = document.createElement('span');
+          txt.textContent = String(item);
+          li.appendChild(dot);
+          li.appendChild(txt);
+          optionsUpdateList.appendChild(li);
+        });
+      }
+      optionsUpdateModal.classList.add('open');
+    }
+  } catch {}
+
+  if (optionsUpdateClose) optionsUpdateClose.addEventListener('click', dismissOptionsUpdateNotice);
+  if (optionsUpdateAck) optionsUpdateAck.addEventListener('click', dismissOptionsUpdateNotice);
+  if (optionsUpdateModal) {
+    optionsUpdateModal.addEventListener('click', (e) => {
+      if (e.target === optionsUpdateModal) dismissOptionsUpdateNotice();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && optionsUpdateModal && optionsUpdateModal.classList.contains('open')) {
+      dismissOptionsUpdateNotice();
+    }
+  });
+  chrome.storage.onChanged.addListener((changes, ns) => {
+    if (ns === 'local' && changes.latchPendingUpdateNotice && !changes.latchPendingUpdateNotice.newValue) {
+      if (optionsUpdateModal) optionsUpdateModal.classList.remove('open');
+    }
+  });
 })();
 `;
 
@@ -12045,17 +12715,26 @@ html.dark .dur-num-wrap:focus-within {
   ];
 }
 
-export async function generateExtensionZipBlob(state: LatchState): Promise<Blob> {
-  const textFiles = buildExtensionTextFiles(state);
+export async function generateExtensionZipBlob(
+  state: LatchState,
+  manifestVersion = '1.1.0',
+  releaseNotes: string[] = DEFAULT_RELEASE_NOTES
+): Promise<Blob> {
+  const textFiles = buildExtensionTextFiles(state, manifestVersion, releaseNotes);
   const prefersDark =
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(prefers-color-scheme: dark)').matches
       : state.appearance.theme === 'dark';
-  const [icon16, icon32, icon48, icon128] = await Promise.all([
+  const actionAccent = state.appearance.accentColor || '#E07A4B';
+  const actionLockColor = getContrastText(actionAccent);
+  const [icon16, icon32, icon48, icon128, action16, action32, action48] = await Promise.all([
     createExtensionIconPng(16, prefersDark),
     createExtensionIconPng(32, prefersDark),
     createExtensionIconPng(48, prefersDark),
     createExtensionIconPng(128, prefersDark),
+    createPopupActionIconPng(16, actionAccent, actionLockColor),
+    createPopupActionIconPng(32, actionAccent, actionLockColor),
+    createPopupActionIconPng(48, actionAccent, actionLockColor),
   ]);
 
   const entries: ZipFileEntry[] = [
@@ -12064,6 +12743,9 @@ export async function generateExtensionZipBlob(state: LatchState): Promise<Blob>
     { path: 'icons/icon32.png', data: icon32 },
     { path: 'icons/icon48.png', data: icon48 },
     { path: 'icons/icon128.png', data: icon128 },
+    { path: 'icons/action16.png', data: action16 },
+    { path: 'icons/action32.png', data: action32 },
+    { path: 'icons/action48.png', data: action48 },
   ];
 
   return createZipBlob(entries);

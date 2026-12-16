@@ -294,7 +294,7 @@ export function isAppearanceFieldEdited(
     case 'theme':
       return saved.theme !== draft.theme;
     case 'darkBgColor':
-      return normHex(saved.darkBgColor || '#18191C') !== normHex(draft.darkBgColor || '#18191C');
+      return normHex(saved.darkBgColor || '#0A0A0A') !== normHex(draft.darkBgColor || '#0A0A0A');
     case 'lightBgColor':
       return normHex(saved.lightBgColor || '#F3F1EC') !== normHex(draft.lightBgColor || '#F3F1EC');
     case 'accentColor':
@@ -526,7 +526,7 @@ export function summarizePendingChanges(
       id: 'app-dark-bg',
       section: 'Theme',
       label: 'Background Color (Dark)',
-      detail: (draft.appearance.darkBgColor || '#18191C').toUpperCase(),
+      detail: (draft.appearance.darkBgColor || '#0A0A0A').toUpperCase(),
     });
   }
   if (isAppearanceFieldEdited(saved.appearance, draft.appearance, 'lightBgColor')) {

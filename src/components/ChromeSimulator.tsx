@@ -24,7 +24,7 @@ import {
 } from '../utils/crypto';
 import { LiquidGlassGate } from './LiquidGlassGate';
 import { ToolbarPopup } from './ToolbarPopup';
-import { LatchLogo } from './LatchLogo';
+import { LatchLogo, LatchToolbarIcon } from './LatchLogo';
 
 interface ChromeSimulatorProps {
   state: LatchState;
@@ -537,7 +537,11 @@ export const ChromeSimulator: React.FC<ChromeSimulatorProps> = ({
                   : 'border-[var(--latch-border)] bg-[var(--latch-surface-2)]/60 text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)]'
               }`}
             >
-              <LatchLogo size={18} />
+              <LatchToolbarIcon
+                size={20}
+                accentColor={state.appearance.accentColor || 'var(--latch-accent)'}
+                lockColor="var(--latch-accent-fg)"
+              />
               <span>Latch</span>
             </button>
 

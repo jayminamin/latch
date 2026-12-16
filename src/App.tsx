@@ -50,6 +50,7 @@ import { HowItWorksPanel } from './components/HowItWorksPanel';
 import { ExportPanel } from './components/ExportPanel';
 import { FirstRunSetupCard } from './components/FirstRunSetupCard';
 import { LiquidGlassGate } from './components/LiquidGlassGate';
+import { HoverTip } from './components/HoverTip';
 import { summarizePendingChanges } from './utils/pendingChanges';
 
 const STORAGE_KEY = 'latch_studio_state_v1';
@@ -190,7 +191,7 @@ export default function App() {
             lockOnTabSwitch: Boolean(parsed.settings.lockOnTabSwitch),
             lockProfileOnStartup: Boolean(parsed.settings.lockProfileOnStartup),
             lockOnStartup: true,
-            lockSettingsWithMaster: Boolean(parsed.settings.lockSettingsWithMaster),
+            lockSettingsWithMaster: parsed.settings.lockSettingsWithMaster !== false,
             lockOnScreenLock: parsed.settings.lockOnScreenLock !== false,
             profileLockColor:
               typeof parsed.settings.profileLockColor === 'string' &&
@@ -348,6 +349,7 @@ export default function App() {
   const [discardTick, setDiscardTick] = useState(0);
   const [manualSettingsLock, setManualSettingsLock] = useState(false);
   const [focusMasterTrigger, setFocusMasterTrigger] = useState(0);
+  const [focusOsLockHelpTrigger, setFocusOsLockHelpTrigger] = useState(0);
   const [saveDropdownOpen, setSaveDropdownOpen] = useState(false);
   const saveDockRef = useRef<HTMLDivElement | null>(null);
 
@@ -1361,7 +1363,7 @@ export default function App() {
           lockProfileOnStartup: Boolean(rawSettings.lockProfileOnStartup),
           lockOnStartup: true,
           lockOnScreenLock: rawSettings.lockOnScreenLock !== false,
-          lockSettingsWithMaster: Boolean(rawSettings.lockSettingsWithMaster),
+          lockSettingsWithMaster: rawSettings.lockSettingsWithMaster !== false,
           guardExtensionsPage: Boolean(rawSettings.guardExtensionsPage),
           profileLockColor:
             typeof rawSettings.profileLockColor === 'string' &&
@@ -1789,6 +1791,10 @@ export default function App() {
                     settings: { ...prev.settings, ...patch },
                   }))
                 }
+                onOpenOsLockHelp={() => {
+                  setSection('how-it-works');
+                  setFocusOsLockHelpTrigger((n) => n + 1);
+                }}
               />
             )}
 
@@ -1796,10 +1802,13 @@ export default function App() {
               <HowItWorksPanel
                 backupSnapshot={draftConfig}
                 onImportBackup={handleImportBackupConfig}
+                focusOsLockTrigger={focusOsLockHelpTrigger}
               />
             )}
 
-            {section === 'export' && <ExportPanel state={state} />}
+            {section === 'export' && (
+              <ExportPanel accentColor={draftConfig.appearance.accentColor} />
+            )}
           </div>
         )}
       </main>
@@ -1809,15 +1818,16 @@ export default function App() {
             <nav aria-label="Workspace navigation" className="max-w-full">
               <div className="flex items-center gap-0.5 p-1.5 rounded-full border border-[var(--latch-border)] bg-[var(--latch-surface)]/88 backdrop-blur-2xl shadow-[0_18px_48px_rgba(0,0,0,0.28)] overflow-x-auto sm:overflow-visible no-scrollbar">
                 {!isSettingsLocked && setupComplete ? (
-                  <button
-                    type="button"
-                    onClick={handleLockSettingsNow}
-                    title="Lock extension settings now"
-                    aria-label="Lock extension settings now"
-                    className="inline-flex items-center justify-center w-8 h-8 rounded-full text-[var(--latch-muted)] hover:text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] transition-colors cursor-pointer shrink-0"
-                  >
-                    <LatchLogo size={18} color="currentColor" />
-                  </button>
+                  <HoverTip tip="Lock extension settings now" position="top" align="left">
+                    <button
+                      type="button"
+                      onClick={handleLockSettingsNow}
+                      aria-label="Lock extension settings now"
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-full text-[var(--latch-muted)] hover:text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] transition-colors cursor-pointer shrink-0"
+                    >
+                      <LatchLogo size={18} color="currentColor" />
+                    </button>
+                  </HoverTip>
                 ) : (
                   <div className="flex items-center justify-center w-8 h-8 text-[var(--latch-muted)] shrink-0" aria-hidden="true">
                     <LatchLogo size={18} color="currentColor" />

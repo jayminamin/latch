@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Clock,
   Download,
@@ -18,6 +18,17 @@ import {
   SecuritySettings,
   SiteRule,
 } from '../types/latch';
+import { LatchSelect } from './LatchSelect';
+
+type HelpPolicyOs = 'windows' | 'macos' | 'linux';
+
+function detectDefaultHelpOs(): HelpPolicyOs {
+  if (typeof navigator === 'undefined') return 'windows';
+  const hint = `${navigator.platform || ''} ${navigator.userAgent || ''}`;
+  if (/Mac|Darwin/i.test(hint)) return 'macos';
+  if (/Linux|X11/i.test(hint) && !/Android/i.test(hint)) return 'linux';
+  return 'windows';
+}
 
 interface ConfigBackupSnapshot {
   auth: AuthConfig;
@@ -29,6 +40,7 @@ interface ConfigBackupSnapshot {
 interface HowItWorksPanelProps {
   backupSnapshot: ConfigBackupSnapshot;
   onImportBackup: (raw: unknown) => { ok: boolean; message: string };
+  focusOsLockTrigger?: number;
 }
 
 const USER_GUIDE_STEPS = [
@@ -53,7 +65,7 @@ const USER_GUIDE_STEPS = [
   {
     num: 'Step 04',
     title: 'Enable OS-Level Removal Lock',
-    desc: 'Pack Latch as a .crx, download update.xml plus your browser’s Windows, macOS, or Linux policy from Security, and follow the setup & verification steps below so your browser locks the Remove and Disable controls.',
+    desc: 'In Security, download your browser’s Windows, macOS, or Linux policy and follow the setup steps below so your browser locks the Remove and Disable controls.',
     icon: ShieldAlert,
   },
   {
@@ -88,9 +100,20 @@ const PROTECTION_CARDS = [
 export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
   backupSnapshot,
   onImportBackup,
+  focusOsLockTrigger = 0,
 }) => {
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const osLockSectionRef = useRef<HTMLDivElement | null>(null);
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [selectedPolicyOs, setSelectedPolicyOs] = useState<HelpPolicyOs>(detectDefaultHelpOs);
+
+  useEffect(() => {
+    if (focusOsLockTrigger <= 0) return;
+    const timer = window.setTimeout(() => {
+      osLockSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [focusOsLockTrigger]);
 
   const handleExportBackup = () => {
     setBackupMsg(null);
@@ -207,93 +230,169 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
       </div>
 
       {/* OS-Level Extension Removal Lock Instructions */}
-      <div className="rounded-2xl border border-[var(--latch-border)] bg-[var(--latch-surface)]/90 backdrop-blur-xl p-6 space-y-4 text-xs text-[var(--latch-muted)]">
-        <div className="space-y-1">
-          <h3 className="font-display font-semibold text-base text-[var(--latch-text)]">
-            OS-Level Extension Removal Lock Instructions
-          </h3>
-          <p className="leading-relaxed">
-            Chromium browsers only allow <strong className="text-[var(--latch-text)] font-medium">force_installed</strong> policy locking for packed <strong className="text-[var(--latch-text)] font-medium">.crx</strong> extensions with an <strong className="text-[var(--latch-text)] font-medium">update_url</strong> (unpacked Developer Mode folders cannot be force-locked by browser policies). Export a backup above first, then follow these steps:
-          </p>
-        </div>
-
-        <div className="rounded-xl bg-[var(--latch-surface-2)]/70 p-4 space-y-2 leading-relaxed">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--latch-text)]">
-            Part A &mdash; Pack &amp; Host Update Files (One Time)
+      <div
+        id="os-lock-help"
+        ref={osLockSectionRef}
+        className="scroll-mt-6 rounded-2xl border border-[var(--latch-border)] bg-[var(--latch-surface)]/90 backdrop-blur-xl divide-y divide-[var(--latch-border)] text-xs text-[var(--latch-muted)]"
+      >
+        <div className="px-6 py-4 flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1 flex-1 min-w-[220px]">
+            <h3 className="font-display font-semibold text-base text-[var(--latch-text)]">
+              OS-Level Extension Removal Lock
+            </h3>
+            <p className="leading-relaxed">
+              Enforce Latch via your browser&rsquo;s <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> OS policy so Remove and Disable controls stay locked.
+            </p>
           </div>
-          <div>
-            <strong className="text-[var(--latch-text)] font-medium">1. Pack extension:</strong>{' '}
-            Open your browser&rsquo;s Extensions page (e.g. <span className="text-[var(--latch-text)]">chrome://extensions</span>, <span className="text-[var(--latch-text)]">edge://extensions</span>, or <span className="text-[var(--latch-text)]">brave://extensions</span>), enable Developer mode, click <strong className="text-[var(--latch-text)] font-medium">Pack extension</strong>, select your Latch folder, and generate <strong className="text-[var(--latch-text)] font-medium">latch.crx</strong> + key file. Drop <strong className="text-[var(--latch-text)] font-medium">latch.crx</strong> into the Extensions page temporarily to copy its exact packed <strong className="text-[var(--latch-text)] font-medium">Extension ID</strong>.
-          </div>
-          <div>
-            <strong className="text-[var(--latch-text)] font-medium">2. Serve .crx &amp; update.xml:</strong>{' '}
-            In <strong className="text-[var(--latch-text)] font-medium">Security</strong>, select your Chromium browser, paste that Extension ID, download <strong className="text-[var(--latch-text)] font-medium">update.xml</strong>, and place both <strong className="text-[var(--latch-text)] font-medium">latch.crx</strong> and <strong className="text-[var(--latch-text)] font-medium">update.xml</strong> in a local folder served by a background localhost server (e.g. <span className="text-[var(--latch-text)]">python3 -m http.server 8787</span>) matching your Update XML URL.
-          </div>
-          <div>
-            <strong className="text-[var(--latch-text)] font-medium">3. Confirm it applied:</strong>{' '}
-            After installing your OS policy below and completely restarting your browser, open your browser&rsquo;s policy page (e.g. <span className="text-[var(--latch-text)]">chrome://policy</span> or <span className="text-[var(--latch-text)]">edge://policy</span>), verify <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> appears with status <strong className="text-[var(--latch-text)] font-medium">OK</strong>, and check the Extensions page &mdash; Latch will show &ldquo;Installed by your organization&rdquo; with <strong className="text-[var(--latch-text)] font-medium">Remove</strong> and the disable toggle locked gray. Finally, restore your .json backup above!
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="rounded-xl bg-[var(--latch-surface-2)]/70 p-4 space-y-2 leading-relaxed">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--latch-text)]">
-              Part B &mdash; Install OS Policy
-            </div>
-            <div>
-              <strong className="text-[var(--latch-text)] font-medium">Windows:</strong>{' '}
-              Pick your browser in <strong className="text-[var(--latch-text)] font-medium">Security</strong>, download the <strong className="text-[var(--latch-text)] font-medium">.reg</strong> file, double-click it to merge into Registry Editor as Administrator, then fully restart your browser (quit tray icon too).
-            </div>
-            <div>
-              <strong className="text-[var(--latch-text)] font-medium">macOS:</strong>{' '}
-              Download your browser&rsquo;s <strong className="text-[var(--latch-text)] font-medium">.plist</strong> from Security (e.g. <span className="text-[var(--latch-text)]">com.google.Chrome.plist</span>, <span className="text-[var(--latch-text)]">com.microsoft.Edge.plist</span>, or <span className="text-[var(--latch-text)]">com.brave.Browser.plist</span>), copy it to <span className="text-[var(--latch-text)]">/Library/Managed Preferences/</span> via <span className="text-[var(--latch-text)]">sudo cp</span> with root ownership (<span className="text-[var(--latch-text)]">sudo chown root:wheel</span>, <span className="text-[var(--latch-text)]">chmod 644</span>), then quit and reopen the browser.
-            </div>
-            <div>
-              <strong className="text-[var(--latch-text)] font-medium">Linux:</strong>{' '}
-              Copy the downloaded <strong className="text-[var(--latch-text)] font-medium">policies.json</strong> file into your browser&rsquo;s managed policy directory (e.g. <span className="text-[var(--latch-text)]">/etc/opt/chrome/policies/managed</span>, <span className="text-[var(--latch-text)]">/etc/opt/edge/policies/managed</span>, or <span className="text-[var(--latch-text)]">/etc/brave/policies/managed</span>) and restart your browser.
-            </div>
-          </div>
-
-          <div className="rounded-xl bg-[var(--latch-surface-2)]/70 p-4 space-y-2 leading-relaxed">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--latch-text)]">
-              Part C &mdash; Remove the Lock Later
-            </div>
-            <div>
-              <strong className="text-[var(--latch-text)] font-medium">Windows:</strong>{' '}
-              Open Registry Editor (<span className="text-[var(--latch-text)]">regedit</span>) as Administrator, navigate to your browser&rsquo;s policy key under <span className="text-[var(--latch-text)]">HKEY_LOCAL_MACHINE\SOFTWARE\Policies\</span>, delete the <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> value, and restart your browser.
-            </div>
-            <div>
-              <strong className="text-[var(--latch-text)] font-medium">macOS:</strong>{' '}
-              Remove the matching <span className="text-[var(--latch-text)]">.plist</span> file from <span className="text-[var(--latch-text)]">/Library/Managed Preferences/</span> with <span className="text-[var(--latch-text)]">sudo rm</span> in Terminal and restart your browser.
-            </div>
-            <div>
-              <strong className="text-[var(--latch-text)] font-medium">Linux:</strong>{' '}
-              Remove the policy JSON file from your browser&rsquo;s <span className="text-[var(--latch-text)]">policies/managed</span> folder with <span className="text-[var(--latch-text)]">sudo rm</span> and restart your browser.
-            </div>
+          <div className="shrink-0">
+            <LatchSelect<HelpPolicyOs>
+              value={selectedPolicyOs}
+              options={[
+                { value: 'windows', label: 'Windows' },
+                { value: 'macos', label: 'macOS' },
+                { value: 'linux', label: 'Linux' },
+              ]}
+              onChange={setSelectedPolicyOs}
+              ariaLabel="Select operating system for OS lock instructions"
+              menuAlign="right"
+              className="w-[148px] h-[34px] py-0 px-3"
+            />
           </div>
         </div>
+
+        {/* Overview Steps: Download & Verify */}
+        <div className="px-6 py-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-xl bg-[var(--latch-surface-2)]/65 p-4 space-y-1.5 leading-relaxed">
+            <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--latch-accent)' }}>
+              1. Download Policy
+            </div>
+            <p>
+              Open <strong className="text-[var(--latch-text)] font-medium">Security</strong>, select your browser, and download the file for your OS. Inside the installed extension, Latch retrieves its 32-character Store ID and update URL automatically.
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-[var(--latch-surface-2)]/65 p-4 space-y-1.5 leading-relaxed">
+            <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--latch-accent)' }}>
+              2. Restart &amp; Verify
+            </div>
+            <p>
+              After applying, restart your browser completely and check <span className="text-[var(--latch-text)]">chrome://policy</span> (Status: <strong className="text-[var(--latch-text)] font-medium">OK</strong>). On <span className="text-[var(--latch-text)]">chrome://extensions</span>, Latch will show &ldquo;Installed by your organization&rdquo;.
+            </p>
+          </div>
+        </div>
+
+        {/* Selected OS Instructions */}
+        {selectedPolicyOs === 'windows' && (
+          <div className="px-6 py-4 space-y-2.5 leading-relaxed">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium text-[var(--latch-text)]">Windows</span>
+              <span className="text-[11px] text-[var(--latch-muted)]">.reg Registry Policy</span>
+            </div>
+            <div className="rounded-xl bg-[var(--latch-surface-2)]/55 p-3.5 space-y-2">
+              <p>
+                <strong className="text-[var(--latch-text)] font-medium">Install:</strong>{' '}
+                Double-click the downloaded <span className="text-[var(--latch-text)]">.reg</span> file to merge it into Registry Editor as Administrator, then restart your browser completely (quit any background tray icon too).
+              </p>
+              <p>
+                <strong className="text-[var(--latch-text)] font-medium">Non-domain PCs:</strong>{' '}
+                On non-domain Windows PCs, if Chrome ignores local <span className="text-[var(--latch-text)]">force_installed</span> policies, enroll the browser in free Chrome Enterprise Core.
+              </p>
+              <p>
+                <strong className="text-[var(--latch-text)] font-medium">Remove later:</strong>{' '}
+                Open <span className="text-[var(--latch-text)]">regedit</span> as Administrator, go to <span className="text-[var(--latch-text)]">HKEY_LOCAL_MACHINE\SOFTWARE\Policies\</span>, delete <span className="text-[var(--latch-text)]">ExtensionSettings</span> under your browser key, and restart.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {selectedPolicyOs === 'macos' && (
+          <div className="px-6 py-4 space-y-2.5 leading-relaxed">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium text-[var(--latch-text)]">macOS</span>
+              <span className="text-[11px] text-[var(--latch-muted)]">.mobileconfig or .plist</span>
+            </div>
+            <div className="rounded-xl bg-[var(--latch-surface-2)]/55 p-3.5 space-y-2">
+              <p>
+                <strong className="text-[var(--latch-text)] font-medium">Install (recommended):</strong>{' '}
+                Download <span className="text-[var(--latch-text)]">macOS (.mobileconfig)</span>, double-click it, and install it under <strong className="text-[var(--latch-text)] font-medium">System Settings &rarr; Privacy &amp; Security &rarr; Profiles / Device Management</strong>, then quit and reopen your browser.
+              </p>
+              <p>
+                <strong className="text-[var(--latch-text)] font-medium">Alternative (.plist):</strong>{' '}
+                Copy the <span className="text-[var(--latch-text)]">.plist</span> to <span className="text-[var(--latch-text)]">/Library/Managed Preferences/</span>, run <span className="text-[var(--latch-text)]">sudo chown root:wheel</span>, <span className="text-[var(--latch-text)]">chmod 644</span>, and <span className="text-[var(--latch-text)]">sudo killall cfprefsd</span>, then restart.
+              </p>
+              <p>
+                <strong className="text-[var(--latch-text)] font-medium">Remove later:</strong>{' '}
+                Remove <span className="text-[var(--latch-text)]">Latch Extension Lock Policy</span> in <strong className="text-[var(--latch-text)] font-medium">System Settings &rarr; Profiles</strong> (or remove the <span className="text-[var(--latch-text)]">.plist</span> with <span className="text-[var(--latch-text)]">sudo rm</span> and <span className="text-[var(--latch-text)]">sudo killall cfprefsd</span>) and restart.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {selectedPolicyOs === 'linux' && (
+          <div className="px-6 py-4 space-y-2.5 leading-relaxed">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium text-[var(--latch-text)]">Linux</span>
+              <span className="text-[11px] text-[var(--latch-muted)]">policies.json</span>
+            </div>
+            <div className="rounded-xl bg-[var(--latch-surface-2)]/55 p-3.5 space-y-2.5">
+              <p>
+                <strong className="text-[var(--latch-text)] font-medium">Install:</strong>{' '}
+                Copy <span className="text-[var(--latch-text)]">latch-linux-policy.json</span> into your browser&rsquo;s managed policy folder (create with <span className="text-[var(--latch-text)]">sudo mkdir -p</span> if needed), then restart your browser completely:
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+                <div className="rounded-lg bg-[var(--latch-surface)]/80 px-3 py-2 flex items-center justify-between gap-2">
+                  <span className="font-medium text-[var(--latch-text)]">Google Chrome</span>
+                  <span className="font-mono text-[var(--latch-muted)]">/etc/opt/chrome/policies/managed</span>
+                </div>
+                <div className="rounded-lg bg-[var(--latch-surface)]/80 px-3 py-2 flex items-center justify-between gap-2">
+                  <span className="font-medium text-[var(--latch-text)]">Microsoft Edge</span>
+                  <span className="font-mono text-[var(--latch-muted)]">/etc/opt/edge/policies/managed</span>
+                </div>
+                <div className="rounded-lg bg-[var(--latch-surface)]/80 px-3 py-2 flex items-center justify-between gap-2">
+                  <span className="font-medium text-[var(--latch-text)]">Brave</span>
+                  <span className="font-mono text-[var(--latch-muted)]">/etc/brave/policies/managed</span>
+                </div>
+                <div className="rounded-lg bg-[var(--latch-surface)]/80 px-3 py-2 flex items-center justify-between gap-2">
+                  <span className="font-medium text-[var(--latch-text)]">Vivaldi</span>
+                  <span className="font-mono text-[var(--latch-muted)]">/etc/vivaldi/policies/managed</span>
+                </div>
+                <div className="rounded-lg bg-[var(--latch-surface)]/80 px-3 py-2 flex items-center justify-between gap-2 sm:col-span-2">
+                  <span className="font-medium text-[var(--latch-text)]">Chromium</span>
+                  <span className="font-mono text-[var(--latch-muted)]">/etc/chromium/policies/managed</span>
+                </div>
+              </div>
+              <p className="text-[11px]">
+                Linux folder for Google Chrome: <span className="text-[var(--latch-text)]">/etc/opt/chrome/policies/managed</span> &middot; After applying, restart your browser completely and check <span className="text-[var(--latch-text)]">chrome://policy</span> (Status: <span className="text-[var(--latch-text)]">OK</span>).
+              </p>
+              <p>
+                <strong className="text-[var(--latch-text)] font-medium">Remove later:</strong>{' '}
+                Delete the policy file from that <span className="text-[var(--latch-text)]">policies/managed</span> folder with <span className="text-[var(--latch-text)]">sudo rm</span> and restart your browser.
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Updating Latch Without Losing Setup */}
       <div className="rounded-2xl border border-[var(--latch-border)] bg-[var(--latch-surface)]/90 backdrop-blur-xl p-6 space-y-3 text-xs text-[var(--latch-muted)]">
         <h3 className="font-display font-semibold text-base text-[var(--latch-text)]">
-          Updating Latch Without Creating a Duplicate Extension
+          Updating Latch Without Losing Setup
         </h3>
         <p className="leading-relaxed">
-          Chromium browsers derive an unpacked extension&rsquo;s ID from its folder location on disk. Extracting an update into a brand-new folder and clicking &ldquo;Load unpacked&rdquo; registers a separate extension with empty storage. To update cleanly while keeping all your passwords, rules, and theme intact:
+          When Latch updates through the Chrome Web Store, Chrome preserves your Extension ID and local storage automatically&mdash;your Master Password, Recovery Questions, rules, and theme stay intact with no re-setup needed.
         </p>
         <div className="rounded-xl bg-[var(--latch-surface-2)]/70 p-4 space-y-2 leading-relaxed">
           <div>
-            <strong className="text-[var(--latch-text)] font-medium">1. Replace files in the same folder:</strong>{' '}
-            Unzip the updated download directly over your existing Latch extension folder (overwrite the old files).
+            <strong className="text-[var(--latch-text)] font-medium">1. Automatic Store updates:</strong>{' '}
+            New Chrome Web Store releases update seamlessly in place without resetting your configuration.
           </div>
           <div>
-            <strong className="text-[var(--latch-text)] font-medium">2. Reload instead of Load unpacked:</strong>{' '}
-            Open your browser&rsquo;s Extensions page and click the <strong className="text-[var(--latch-text)] font-medium">Reload (&#8635;)</strong> icon on your existing Latch card. Your browser preserves the exact Extension ID and all saved data.
+            <strong className="text-[var(--latch-text)] font-medium">2. Unpacked testing:</strong>{' '}
+            If loading an unpacked folder locally, overwrite the same folder and click <strong className="text-[var(--latch-text)] font-medium">Reload (&#8635;)</strong> on <span className="text-[var(--latch-text)]">chrome://extensions</span> instead of loading a new folder.
           </div>
           <div>
-            <strong className="text-[var(--latch-text)] font-medium">3. Moving folders or browsers:</strong>{' '}
-            Use <strong className="text-[var(--latch-text)] font-medium">Backup &amp; Restore</strong> right above to export your setup to a .json file and import it into any fresh install in one click.
+            <strong className="text-[var(--latch-text)] font-medium">3. Moving browsers or devices:</strong>{' '}
+            Use <strong className="text-[var(--latch-text)] font-medium">Backup &amp; Restore</strong> right above to export your setup to a .json file and import it anywhere in one click.
           </div>
         </div>
       </div>
@@ -472,7 +571,7 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
               {
                 term: 'OS-Level Extension Removal Lock',
                 detail:
-                  'Generates update.xml and Chromium ExtensionSettings OS policies (.reg, .plist, policies.json) for Chrome, Edge, Brave, Vivaldi, Opera, and Chromium so packed .crx installs lock Remove and Disable controls.',
+                  'Generates Chromium ExtensionSettings OS policies (.reg, .mobileconfig, .plist, policies.json) for Chrome, Edge, Brave, Vivaldi, and Chromium so store-installed Latch extensions lock Remove and Disable controls.',
               },
             ],
           },
