@@ -181,7 +181,7 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
             className="w-full flex-1 min-h-[160px] rounded-xl border border-transparent bg-[var(--latch-surface-2)] px-3.5 py-2.5 text-xs text-[var(--latch-text)] leading-relaxed outline-none focus:border-[var(--latch-accent)]/70 resize-y"
           />
           <p className="text-[11px] text-[var(--latch-muted)] leading-relaxed">
-            Shown once when existing users update, alongside a <strong className="text-[var(--latch-text)] font-medium">NEW</strong> badge on the Chrome toolbar icon until dismissed.
+            Opens automatically in a standalone popup once existing users update (no icon click needed), and keeps a <strong className="text-[var(--latch-text)] font-medium">NEW</strong> badge on the toolbar icon until dismissed.
           </p>
         </div>
 

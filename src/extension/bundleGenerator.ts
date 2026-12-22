@@ -1403,6 +1403,10 @@ async function unlockProfile() {
       }
     }
   } catch {}
+  try {
+    const latestCfg = await LatchCrypto.loadState();
+    await maybeOpenUpdatePopupWindow(latestCfg);
+  } catch {}
 }
 
 async function suspendTabOnLock(tabId, config, matchedRule) {
@@ -1600,14 +1604,14 @@ function makeExtensionIconImageData(size, accentColor, lockColor) {
   ctx.clearRect(0, 0, size, size);
 
   const center = size / 2;
-  const radius = size <= 16 ? size * 0.47 : size * 0.46;
+  const radius = size * 0.49;
   ctx.beginPath();
   ctx.arc(center, center, radius, 0, Math.PI * 2);
   ctx.closePath();
   ctx.fillStyle = accentColor || '#E07A4B';
   ctx.fill();
 
-  const iconBox = size * 0.56;
+  const iconBox = size * 0.5;
   const offset = (size - iconBox) / 2;
   const scale = iconBox / 24;
   const path = new Path2D(ICON_OUTLINE_LOCK_PATH);
@@ -1617,7 +1621,7 @@ function makeExtensionIconImageData(size, accentColor, lockColor) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = lockColor || '#0A0A0A';
-  ctx.lineWidth = size <= 16 ? 2.35 : 2.1;
+  ctx.lineWidth = size <= 16 ? 2.35 : 2.15;
   ctx.stroke(path);
   ctx.restore();
   return ctx.getImageData(0, 0, size, size);
@@ -1655,6 +1659,56 @@ async function updateExtensionIcon(config) {
       }
     }
   } catch {}
+}
+
+async function maybeOpenUpdatePopupWindow(config) {
+  try {
+    if (!LatchCrypto.isSetupComplete(config)) return false;
+    const session = await getSessionData();
+    if (session && session.profileLocked) return false;
+    const res = await chrome.storage.local.get(['latchPendingUpdateNotice']);
+    const notice = res && res.latchPendingUpdateNotice;
+    if (!notice || !notice.version || notice.popupShownAt) return false;
+
+    const updateUrl = chrome.runtime.getURL('popup.html?updated=1');
+    const existingTabs = await chrome.tabs.query({}).catch(() => []);
+    for (const t of existingTabs) {
+      const candidate = (t && (t.url || t.pendingUrl)) || '';
+      if (candidate.startsWith(updateUrl)) {
+        if (t.windowId != null) {
+          await chrome.windows.update(t.windowId, { focused: true }).catch(() => {});
+        }
+        await chrome.storage.local.set({
+          latchPendingUpdateNotice: Object.assign({}, notice, { popupShownAt: Date.now() }),
+        }).catch(() => {});
+        return true;
+      }
+    }
+
+    let opened = false;
+    try {
+      const win = await chrome.windows.create({
+        url: updateUrl,
+        type: 'popup',
+        width: 392,
+        height: 410,
+        focused: true,
+      });
+      opened = Boolean(win && win.id != null);
+    } catch {}
+    if (!opened) {
+      const tab = await chrome.tabs.create({ url: updateUrl, active: true }).catch(() => null);
+      opened = Boolean(tab && tab.id != null);
+    }
+    if (opened) {
+      await chrome.storage.local.set({
+        latchPendingUpdateNotice: Object.assign({}, notice, { popupShownAt: Date.now() }),
+      }).catch(() => {});
+    }
+    return opened;
+  } catch {
+    return false;
+  }
 }
 
 chrome.runtime.onInstalled.addListener(async (details) => {
@@ -1711,6 +1765,9 @@ chrome.runtime.onInstalled.addListener(async (details) => {
         }
       }
     } catch {}
+    if (details && details.reason === 'update') {
+      await maybeOpenUpdatePopupWindow(config);
+    }
   }
 });
 
@@ -1744,6 +1801,8 @@ chrome.runtime.onStartup.addListener(async () => {
   chrome.alarms.create('latch-inactivity-check', { periodInMinutes: 0.5 });
   if (LatchCrypto.isSetupComplete(config) && config.settings.lockProfileOnStartup) {
     await engageProfileLock();
+  } else {
+    await maybeOpenUpdatePopupWindow(config);
   }
 });
 
@@ -5188,6 +5247,25 @@ html.dark .dur-num-wrap:focus-within {
         margin-top: 6px;
         flex-shrink: 0;
       }
+      html.standalone-update,
+      html.standalone-update body {
+        width: 100%;
+        min-height: 100vh;
+        background: var(--bg);
+        overflow: auto;
+      }
+      html.standalone-update .popup-shell {
+        display: none;
+      }
+      html.standalone-update .update-modal-backdrop {
+        background: transparent;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        padding: 18px;
+      }
+      html.standalone-update .update-modal-card {
+        max-width: 356px;
+      }
     </style>
   </head>
   <body>
@@ -6023,13 +6101,23 @@ html.dark .dur-num-wrap:focus-within {
   const popupUpdateClose = document.getElementById('popupUpdateNoticeClose');
   const popupUpdateAck = document.getElementById('popupUpdateNoticeAck');
 
+  const isStandaloneUpdate = new URLSearchParams(window.location.search).get('updated') === '1';
+  if (isStandaloneUpdate) {
+    document.documentElement.classList.add('standalone-update');
+    document.title = 'Latch Updated';
+  }
+
   const dismissPopupUpdateNotice = async () => {
     if (popupUpdateModal) popupUpdateModal.classList.remove('open');
     document.body.style.minHeight = '';
     await chrome.storage.local.remove('latchPendingUpdateNotice').catch(() => {});
     chrome.action.setBadgeText({ text: '' }).catch(() => {});
+    if (isStandaloneUpdate) {
+      window.close();
+    }
   };
 
+  let showedUpdateNotice = false;
   try {
     const noticeRes = await chrome.storage.local.get(['latchPendingUpdateNotice']);
     const notice = noticeRes && noticeRes.latchPendingUpdateNotice;
@@ -6059,15 +6147,28 @@ html.dark .dur-num-wrap:focus-within {
         });
       }
       popupUpdateModal.classList.add('open');
+      showedUpdateNotice = true;
       const cardEl = popupUpdateModal.querySelector('.update-modal-card');
       requestAnimationFrame(() => {
-        const neededH = cardEl ? cardEl.offsetHeight + 28 : 300;
-        if (document.body.scrollHeight < neededH) {
-          document.body.style.minHeight = neededH + 'px';
+        if (isStandaloneUpdate && cardEl) {
+          const chromeH = Math.max(0, window.outerHeight - window.innerHeight);
+          const targetH = Math.max(300, Math.min(540, cardEl.offsetHeight + 48 + chromeH));
+          const targetW = Math.max(392, window.outerWidth || 392);
+          try { window.resizeTo(targetW, targetH); } catch {}
+        } else {
+          const neededH = cardEl ? cardEl.offsetHeight + 28 : 300;
+          if (document.body.scrollHeight < neededH) {
+            document.body.style.minHeight = neededH + 'px';
+          }
         }
       });
     }
   } catch {}
+
+  if (isStandaloneUpdate && !showedUpdateNotice) {
+    document.documentElement.classList.remove('standalone-update');
+    document.title = 'Latch';
+  }
 
   if (popupUpdateClose) popupUpdateClose.addEventListener('click', dismissPopupUpdateNotice);
   if (popupUpdateAck) popupUpdateAck.addEventListener('click', dismissPopupUpdateNotice);
@@ -6905,21 +7006,28 @@ html.dark .dur-num-wrap:focus-within {
         </div>
 
         <div class="panel" style="display:flex;flex-direction:column;gap:14px;font-size:12px;color:var(--muted);">
-          <div class="between" style="align-items:flex-start;gap:12px;flex-wrap:wrap;">
-            <div style="flex:1;min-width:220px;">
-              <h3 style="margin:0 0 4px;color:var(--text);">OS-Level Extension Removal Lock</h3>
-              <p style="margin:0;line-height:1.55;">
-                Enforce Latch with your browser&rsquo;s <strong style="color:var(--text);font-weight:500;">ExtensionSettings</strong> OS policy so &ldquo;Remove&rdquo; and the disable toggle stay locked. Latch retrieves its 32-character Store Extension ID automatically&mdash;choose your browser and download the policy file for your OS.
-              </p>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div class="between" style="align-items:center;gap:12px;flex-wrap:wrap;">
+              <h3 style="margin:0;color:var(--text);">OS-Level Extension Removal Lock</h3>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;">
+                <select id="policyOsSelect" aria-label="Select operating system for OS policy" style="min-width:128px;height:34px;flex-shrink:0;">
+                  <option value="windows">Windows</option>
+                  <option value="macos">macOS</option>
+                  <option value="linux">Linux</option>
+                </select>
+                <select id="policyBrowserSelect" aria-label="Target Chromium browser for OS policy" style="min-width:172px;height:34px;flex-shrink:0;">
+                  <option value="chrome">Google Chrome</option>
+                  <option value="edge">Microsoft Edge</option>
+                  <option value="brave">Brave</option>
+                  <option value="vivaldi">Vivaldi</option>
+                  <option value="opera">Opera / Opera GX</option>
+                  <option value="chromium">Chromium</option>
+                </select>
+              </div>
             </div>
-            <select id="policyBrowserSelect" aria-label="Target Chromium browser for OS policy" style="min-width:172px;height:34px;flex-shrink:0;">
-              <option value="chrome">Google Chrome</option>
-              <option value="edge">Microsoft Edge</option>
-              <option value="brave">Brave</option>
-              <option value="vivaldi">Vivaldi</option>
-              <option value="opera">Opera / Opera GX</option>
-              <option value="chromium">Chromium</option>
-            </select>
+            <p style="margin:0;line-height:1.55;">
+              Enforce Latch with your browser&rsquo;s <strong style="color:var(--text);font-weight:500;">ExtensionSettings</strong> OS policy so &ldquo;Remove&rdquo; and the disable toggle stay locked. Latch retrieves its 32-character Store Extension ID automatically&mdash;choose your OS and browser below to copy the script or download the policy file.
+            </p>
           </div>
           <div id="policyDetectedIdNote" style="font-size:11px;color:var(--muted);line-height:1.5;"></div>
           <div id="policyValidationError" style="display:none;font-size:11.5px;color:#ef4444;font-weight:500;"></div>
@@ -6927,21 +7035,41 @@ html.dark .dur-num-wrap:focus-within {
             Note: Opera / Opera GX does not support Chromium enterprise ExtensionSettings OS policies. Use Chrome, Edge, Brave, Vivaldi, or Chromium for OS-level removal locking.
           </div>
           <div class="row" style="gap:8px;">
-            <button type="button" class="btn-round-outline policy-dl" data-os="windows">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-              <span>Windows (.reg)</span>
+            <button type="button" id="copyPolicyScriptBtn" class="btn-round-outline">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+              <span id="copyPolicyScriptLabel">Copy PowerShell</span>
             </button>
-            <button type="button" class="btn-round-outline policy-dl" data-os="macos-mobileconfig">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-              <span>macOS (.mobileconfig)</span>
+            <button type="button" class="btn-round-outline policy-dl" data-os-group="windows" data-os="windows-ps1">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+              <span>PowerShell (.ps1)</span>
             </button>
-            <button type="button" class="btn-round-outline policy-dl" data-os="macos-plist">
+            <button type="button" class="btn-round-outline policy-dl" data-os-group="windows" data-os="windows">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-              <span>macOS (.plist)</span>
+              <span>Registry (.reg)</span>
             </button>
-            <button type="button" class="btn-round-outline policy-dl" data-os="linux">
+            <button type="button" class="btn-round-outline policy-dl" data-os-group="macos" data-os="macos-sh" style="display:none;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+              <span>Script (.sh)</span>
+            </button>
+            <button type="button" class="btn-round-outline policy-dl" data-os-group="macos" data-os="macos-mobileconfig" style="display:none;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-              <span>Linux (policies.json)</span>
+              <span>Profile (.mobileconfig)</span>
+            </button>
+            <button type="button" class="btn-round-outline policy-dl" data-os-group="macos" data-os="macos-plist" style="display:none;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+              <span>Plist (.plist)</span>
+            </button>
+            <button type="button" class="btn-round-outline policy-dl" data-os-group="linux" data-os="linux-sh" style="display:none;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+              <span>Script (.sh)</span>
+            </button>
+            <button type="button" class="btn-round-outline policy-dl" data-os-group="linux" data-os="linux" style="display:none;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+              <span>Policy (policies.json)</span>
+            </button>
+            <button type="button" id="copyRemovePolicyBtn" class="btn-round-outline" style="color:var(--muted);">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+              <span id="copyRemovePolicyLabel">Copy Remove Script</span>
             </button>
           </div>
           <div style="padding-top:2px;">
@@ -7239,88 +7367,102 @@ html.dark .dur-num-wrap:focus-within {
         </div>
 
         <div id="osLockHelpCard" class="panel-divide" style="scroll-margin-top:24px;font-size:12px;color:var(--muted);">
-          <div style="padding:18px 24px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-            <div style="flex:1;min-width:220px;">
-              <h3 style="margin:0 0 4px;color:var(--text);">OS-Level Extension Removal Lock</h3>
-              <p style="margin:0;line-height:1.55;">
-                Enforce Latch via your browser&rsquo;s <strong style="color:var(--text);font-weight:500;">ExtensionSettings</strong> OS policy so Remove and Disable controls stay locked.
-              </p>
+          <div style="padding:18px 24px;display:flex;flex-direction:column;gap:8px;">
+            <div class="between" style="align-items:center;gap:12px;flex-wrap:wrap;">
+              <h3 style="margin:0;color:var(--text);">OS-Level Extension Removal Lock</h3>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;">
+                <select id="osLockHelpOsSelect" aria-label="Select operating system for OS lock instructions" style="min-width:128px;height:34px;flex-shrink:0;">
+                  <option value="windows">Windows</option>
+                  <option value="macos">macOS</option>
+                  <option value="linux">Linux</option>
+                </select>
+                <select id="osLockHelpBrowserSelect" aria-label="Select browser for OS lock instructions" style="min-width:172px;height:34px;flex-shrink:0;">
+                  <option value="chrome">Google Chrome</option>
+                  <option value="edge">Microsoft Edge</option>
+                  <option value="brave">Brave</option>
+                  <option value="vivaldi">Vivaldi</option>
+                  <option value="opera">Opera / Opera GX</option>
+                  <option value="chromium">Chromium</option>
+                </select>
+              </div>
             </div>
-            <select id="osLockHelpOsSelect" aria-label="Select operating system for OS lock instructions" style="min-width:140px;height:34px;flex-shrink:0;">
-              <option value="windows">Windows</option>
-              <option value="macos">macOS</option>
-              <option value="linux">Linux</option>
-            </select>
+            <p style="margin:0;line-height:1.55;">
+              Enforce Latch via your browser&rsquo;s <strong style="color:var(--text);font-weight:500;">ExtensionSettings</strong> OS policy so Remove and Disable controls stay locked.
+            </p>
           </div>
 
-          <div style="padding:16px 24px;">
+          <div style="padding:16px 24px;display:flex;flex-direction:column;gap:12px;">
+            <div id="osLockHelpOperaNote" style="display:none;border:1px solid rgba(245,158,11,0.3);background:rgba(245,158,11,0.1);border-radius:12px;padding:10px 14px;font-size:11.5px;color:#f59e0b;">
+              Note: Opera / Opera GX does not support Chromium enterprise ExtensionSettings OS policies. Select Google Chrome, Microsoft Edge, Brave, Vivaldi, or Chromium for OS-level removal locking.
+            </div>
             <div class="how-grid" style="margin-bottom:0;gap:12px;">
               <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;line-height:1.55;">
-                <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent);">1. Download Policy</div>
-                <div>Open <strong style="color:var(--text);font-weight:600;">Security</strong>, select your browser, and download the file for your OS. Latch retrieves its 32-character Store ID and update URL automatically.</div>
+                <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent);">1. Download or Copy Policy</div>
+                <div>Open <strong style="color:var(--text);font-weight:600;">Security</strong>, select <strong style="color:var(--text);font-weight:600;" data-help-os-label>Windows</strong> and <strong style="color:var(--text);font-weight:600;" data-help-browser-label>Google Chrome</strong>, then copy the script or download the policy file. Latch retrieves its 32-character Store ID and update URL automatically.</div>
               </div>
               <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;line-height:1.55;">
                 <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent);">2. Restart &amp; Verify</div>
-                <div>After applying, restart your browser completely and check <span style="color:var(--text);">chrome://policy</span> (Status: <strong style="color:var(--text);font-weight:600;">OK</strong>). On <span style="color:var(--text);">chrome://extensions</span>, Latch will show &ldquo;Installed by your organization&rdquo;.</div>
+                <div>After applying, restart <span data-help-browser-label>Google Chrome</span> completely and check <span style="color:var(--text);" data-help-policy-url>chrome://policy</span> (Status: <strong style="color:var(--text);font-weight:600;">OK</strong>). On <span style="color:var(--text);" data-help-extensions-url>chrome://extensions</span>, Latch will show &ldquo;Installed by your organization&rdquo;.</div>
               </div>
             </div>
           </div>
 
           <div data-os-guide="windows" style="padding:16px 24px;display:flex;flex-direction:column;gap:10px;line-height:1.55;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <span style="font-size:14px;font-weight:500;color:var(--text);">Windows</span>
-              <span style="font-size:11px;color:var(--muted);">.reg Registry Policy</span>
+              <span style="font-size:14px;font-weight:500;color:var(--text);">Windows &middot; <span data-help-browser-label>Google Chrome</span></span>
+              <span style="font-size:11px;color:var(--muted);">PowerShell (recommended) or .reg</span>
             </div>
             <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;">
-              <div><strong style="color:var(--text);font-weight:600;">Install:</strong> Double-click the downloaded <span style="color:var(--text);">.reg</span> file to merge it into Registry Editor as Administrator, then restart your browser completely (quit any background tray icon too).</div>
-              <div><strong style="color:var(--text);font-weight:600;">Non-domain PCs:</strong> On non-domain Windows PCs, if Chrome ignores local <span style="color:var(--text);">force_installed</span> policies, enroll the browser in free Chrome Enterprise Core.</div>
-              <div><strong style="color:var(--text);font-weight:600;">Remove later:</strong> Open <span style="color:var(--text);">regedit</span> as Administrator, go to <span style="color:var(--text);">HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\</span>, delete <span style="color:var(--text);">ExtensionSettings</span> under your browser key, and restart.</div>
+              <div><strong style="color:var(--text);font-weight:600;">Install (recommended &mdash; PowerShell):</strong> In <strong style="color:var(--text);font-weight:600;">Security</strong>, select <span style="color:var(--text);">Windows</span> and <span style="color:var(--text);" data-help-browser-label>Google Chrome</span>, click <span style="color:var(--text);">Copy PowerShell</span> (or download <span style="color:var(--text);">.ps1</span>), open <strong style="color:var(--text);font-weight:600;">PowerShell as Administrator</strong>, and paste &amp; run it. It ensures the registry key exists, writes <span style="color:var(--text);">ExtensionSettings</span> as a string, verifies the value, and closes all background <span data-help-browser-label>Google Chrome</span> processes so the policy loads on next launch.</div>
+              <div><strong style="color:var(--text);font-weight:600;">Alternative (.reg):</strong> Double-click <span style="color:var(--text);" data-help-reg-file>latch-chrome-windows-policy.reg</span> to merge it into Registry Editor as Administrator, then fully quit <span data-help-browser-label>Google Chrome</span> (including any background tray icon) and reopen it.</div>
+              <div><strong style="color:var(--text);font-weight:600;">Non-domain PCs:</strong> On non-domain Windows PCs, if <span data-help-browser-label>Google Chrome</span> ignores local <span style="color:var(--text);">force_installed</span> policies, enroll the browser in free cloud browser management (such as Chrome Enterprise Core).</div>
+              <div><strong style="color:var(--text);font-weight:600;">Remove later:</strong> In <strong style="color:var(--text);font-weight:600;">PowerShell as Administrator</strong>, run <code style="background:var(--surface);border-radius:4px;padding:1px 5px;font-family:monospace;font-size:11px;color:var(--text);" data-help-win-remove>Remove-ItemProperty -Path &quot;HKLM:\\SOFTWARE\\Policies\\Google\\Chrome&quot; -Name &quot;ExtensionSettings&quot; -ErrorAction SilentlyContinue</code>, then fully close and reopen <span data-help-browser-label>Google Chrome</span>.</div>
             </div>
           </div>
 
           <div data-os-guide="macos" style="padding:16px 24px;display:none;flex-direction:column;gap:10px;line-height:1.55;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <span style="font-size:14px;font-weight:500;color:var(--text);">macOS</span>
-              <span style="font-size:11px;color:var(--muted);">.mobileconfig or .plist</span>
+              <span style="font-size:14px;font-weight:500;color:var(--text);">macOS &middot; <span data-help-browser-label>Google Chrome</span></span>
+              <span style="font-size:11px;color:var(--muted);">Terminal script, .mobileconfig, or .plist</span>
             </div>
             <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;">
-              <div><strong style="color:var(--text);font-weight:600;">Install (recommended):</strong> Download <span style="color:var(--text);">macOS (.mobileconfig)</span>, double-click it, and install it under <strong style="color:var(--text);font-weight:600;">System Settings &rarr; Privacy &amp; Security &rarr; Profiles / Device Management</strong>, then quit and reopen your browser.</div>
-              <div><strong style="color:var(--text);font-weight:600;">Alternative (.plist):</strong> Copy the <span style="color:var(--text);">.plist</span> to <span style="color:var(--text);">/Library/Managed Preferences/</span>, run <span style="color:var(--text);">sudo chown root:wheel</span>, <span style="color:var(--text);">chmod 644</span>, and <span style="color:var(--text);">sudo killall cfprefsd</span>, then restart.</div>
-              <div><strong style="color:var(--text);font-weight:600;">Remove later:</strong> Remove <span style="color:var(--text);">Latch Extension Lock Policy</span> in <strong style="color:var(--text);font-weight:600;">System Settings &rarr; Profiles</strong> (or remove the <span style="color:var(--text);">.plist</span> with <span style="color:var(--text);">sudo rm</span> and <span style="color:var(--text);">sudo killall cfprefsd</span>) and restart.</div>
+              <div><strong style="color:var(--text);font-weight:600;">Install (recommended &mdash; Terminal):</strong> In <strong style="color:var(--text);font-weight:600;">Security</strong>, select <span style="color:var(--text);">macOS</span> and <span style="color:var(--text);" data-help-browser-label>Google Chrome</span>, click <span style="color:var(--text);">Copy Terminal Script</span> (or download <span style="color:var(--text);" data-help-mac-sh>latch-chrome-macos-lock.sh</span>), and paste &amp; run it in <strong style="color:var(--text);font-weight:600;">Terminal</strong>. It writes <span style="font-family:monospace;font-size:11px;color:var(--text);" data-help-plist-path>/Library/Managed Preferences/com.google.Chrome.plist</span>, refreshes preferences, verifies it with <span style="color:var(--text);">plutil</span>, and quits <span data-help-browser-label>Google Chrome</span> so the policy loads on next launch.</div>
+              <div><strong style="color:var(--text);font-weight:600;">Alternative (.mobileconfig):</strong> Download <span style="color:var(--text);">Profile (.mobileconfig)</span>, double-click it, and install it under <strong style="color:var(--text);font-weight:600;">System Settings &rarr; Privacy &amp; Security &rarr; Profiles / Device Management</strong>, then quit and reopen <span data-help-browser-label>Google Chrome</span>.</div>
+              <div><strong style="color:var(--text);font-weight:600;">Remove later:</strong> Remove <span style="color:var(--text);">Latch Extension Lock Policy</span> in <strong style="color:var(--text);font-weight:600;">System Settings &rarr; Profiles</strong>, or run <code style="background:var(--surface);border-radius:4px;padding:1px 5px;font-family:monospace;font-size:11px;color:var(--text);" data-help-mac-remove>sudo rm -f &quot;/Library/Managed Preferences/com.google.Chrome.plist&quot; &amp;&amp; sudo killall cfprefsd</code> in Terminal, then reopen <span data-help-browser-label>Google Chrome</span>.</div>
             </div>
           </div>
 
           <div data-os-guide="linux" style="padding:16px 24px;display:none;flex-direction:column;gap:10px;line-height:1.55;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <span style="font-size:14px;font-weight:500;color:var(--text);">Linux</span>
-              <span style="font-size:11px;color:var(--muted);">policies.json</span>
+              <span style="font-size:14px;font-weight:500;color:var(--text);">Linux &middot; <span data-help-browser-label>Google Chrome</span></span>
+              <span style="font-size:11px;color:var(--muted);">Terminal script or policies.json</span>
             </div>
             <div style="background:var(--surface-2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
-              <div><strong style="color:var(--text);font-weight:600;">Install:</strong> Copy <span style="color:var(--text);">latch-linux-policy.json</span> into your browser&rsquo;s managed policy folder (create with <span style="color:var(--text);">sudo mkdir -p</span> if needed), then restart your browser completely:</div>
+              <div><strong style="color:var(--text);font-weight:600;">Install (recommended &mdash; Terminal):</strong> In <strong style="color:var(--text);font-weight:600;">Security</strong>, select <span style="color:var(--text);">Linux</span> and <span style="color:var(--text);" data-help-browser-label>Google Chrome</span>, click <span style="color:var(--text);">Copy Terminal Script</span> (or download <span style="color:var(--text);" data-help-linux-sh>latch-chrome-linux-lock.sh</span>), and paste &amp; run it in <strong style="color:var(--text);font-weight:600;">Terminal</strong>. It creates <span style="font-family:monospace;font-size:11px;color:var(--text);" data-help-linux-dir>/etc/opt/chrome/policies/managed</span>, writes &amp; verifies <span style="font-family:monospace;font-size:11px;color:var(--text);" data-help-linux-file>latch-chrome-policy.json</span>, and closes <span data-help-browser-label>Google Chrome</span> so the policy loads on next launch.</div>
+              <div><strong style="color:var(--text);font-weight:600;">Manual alternative (policies.json):</strong> Copy <span style="color:var(--text);" data-help-linux-file>latch-chrome-policy.json</span> into <code style="background:var(--surface);border-radius:4px;padding:1px 5px;font-family:monospace;font-size:11px;color:var(--text);" data-help-linux-dir>/etc/opt/chrome/policies/managed</code> (create with <span style="color:var(--text);">sudo mkdir -p</span> if needed), then restart <span data-help-browser-label>Google Chrome</span> completely and check <span style="color:var(--text);" data-help-policy-url>chrome://policy</span> (Status: <span style="color:var(--text);">OK</span>).</div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px;font-size:11px;">
-                <div style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div data-help-linux-row="chrome" style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
                   <span style="font-weight:500;color:var(--text);">Google Chrome</span>
                   <span style="font-family:monospace;color:var(--muted);">/etc/opt/chrome/policies/managed</span>
                 </div>
-                <div style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div data-help-linux-row="edge" style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
                   <span style="font-weight:500;color:var(--text);">Microsoft Edge</span>
                   <span style="font-family:monospace;color:var(--muted);">/etc/opt/edge/policies/managed</span>
                 </div>
-                <div style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div data-help-linux-row="brave" style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
                   <span style="font-weight:500;color:var(--text);">Brave</span>
                   <span style="font-family:monospace;color:var(--muted);">/etc/brave/policies/managed</span>
                 </div>
-                <div style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div data-help-linux-row="vivaldi" style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
                   <span style="font-weight:500;color:var(--text);">Vivaldi</span>
                   <span style="font-family:monospace;color:var(--muted);">/etc/vivaldi/policies/managed</span>
                 </div>
-                <div style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div data-help-linux-row="chromium" style="background:var(--surface);border-radius:8px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
                   <span style="font-weight:500;color:var(--text);">Chromium</span>
                   <span style="font-family:monospace;color:var(--muted);">/etc/chromium/policies/managed</span>
                 </div>
               </div>
-              <div style="font-size:11px;">Linux folder for Google Chrome: <span style="color:var(--text);">/etc/opt/chrome/policies/managed</span> &middot; After applying, restart your browser completely and check <span style="color:var(--text);">chrome://policy</span> (Status: <span style="color:var(--text);">OK</span>).</div>
-              <div><strong style="color:var(--text);font-weight:600;">Remove later:</strong> Delete the policy file from that <span style="color:var(--text);">policies/managed</span> folder with <span style="color:var(--text);">sudo rm</span> and restart your browser.</div>
+              <div><strong style="color:var(--text);font-weight:600;">Remove later:</strong> Run <code style="background:var(--surface);border-radius:4px;padding:1px 5px;font-family:monospace;font-size:11px;color:var(--text);" data-help-linux-remove>sudo rm -f &quot;/etc/opt/chrome/policies/managed/latch-chrome-policy.json&quot;</code> in Terminal and restart <span data-help-browser-label>Google Chrome</span>.</div>
             </div>
           </div>
         </div>
@@ -7475,7 +7617,7 @@ html.dark .dur-num-wrap:focus-within {
           </div>
           <div class="setting-row" style="padding:14px 24px;">
             <span style="font-size:14px;font-weight:500;">OS-Level Extension Removal Lock</span>
-            <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Generates Chromium ExtensionSettings OS policies (.reg, .mobileconfig, .plist, policies.json) for Chrome, Edge, Brave, Vivaldi, and Chromium so store-installed Latch extensions lock Remove and Disable controls.</span>
+            <span style="font-size:12px;color:var(--muted);text-align:right;max-width:440px;">Generates OS-specific Chromium ExtensionSettings scripts and policy files (PowerShell .ps1/.reg for Windows, .sh/.mobileconfig/.plist for macOS, .sh/policies.json for Linux) for Chrome, Edge, Brave, Vivaldi, and Chromium so store-installed Latch extensions lock Remove and Disable controls.</span>
           </div>
 
           <div style="padding:10px 24px;background:var(--surface-2);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent);">Theme &amp; Lock Screen</div>
@@ -7589,6 +7731,33 @@ html.dark .dur-num-wrap:focus-within {
         <ul id="optionsUpdateNoticeList" class="update-modal-list"></ul>
         <div style="display:flex;justify-content:flex-end;">
           <button id="optionsUpdateNoticeAck" class="btn-primary" type="button">Got it</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="policyScriptModal" class="update-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="policyScriptModalHeading">
+      <div class="update-modal-card" style="max-width:640px;max-height:85vh;">
+        <div class="update-modal-head">
+          <div class="update-modal-brand">
+            <span id="policyScriptModalIcon" class="update-modal-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+            </span>
+            <div style="min-width:0;">
+              <div id="policyScriptModalHeading" class="update-modal-title">Policy Script</div>
+              <div id="policyScriptPreviewTitle" class="update-modal-sub">Run in Windows PowerShell (as Administrator)</div>
+            </div>
+          </div>
+          <button id="hidePolicyScriptPreviewBtn" class="update-modal-close" type="button" aria-label="Close script popup">
+            ${CLEAR_X_SVG}
+          </button>
+        </div>
+        <pre id="policyScriptPreviewCode" style="margin:0;flex:1;min-height:0;overflow:auto;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.55;color:var(--text);user-select:all;"></pre>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="copyPolicyModalAgainBtn" class="btn-round-outline" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            <span id="copyPolicyModalAgainLabel">Copy Again</span>
+          </button>
+          <button id="policyScriptModalDoneBtn" class="btn-primary" type="button">Done</button>
         </div>
       </div>
     </div>
@@ -11287,57 +11456,317 @@ html.dark .dur-num-wrap:focus-within {
     chrome: {
       label: 'Google Chrome',
       regKey: 'HKEY_LOCAL_MACHINE\\\\SOFTWARE\\\\Policies\\\\Google\\\\Chrome',
+      psPath: 'HKLM:\\\\SOFTWARE\\\\Policies\\\\Google\\\\Chrome',
+      processName: 'chrome',
+      macAppName: 'Google Chrome',
+      linuxProcessNames: ['chrome', 'google-chrome'],
+      policyUrl: 'chrome://policy',
       plistName: 'com.google.Chrome.plist',
       payloadType: 'com.google.Chrome',
       linuxDir: '/etc/opt/chrome/policies/managed',
+      linuxPolicyFile: 'latch-chrome-policy.json',
       regFile: 'latch-chrome-windows-policy.reg',
+      psFile: 'latch-chrome-lock.ps1',
+      macShFile: 'latch-chrome-macos-lock.sh',
+      linuxShFile: 'latch-chrome-linux-lock.sh',
     },
     edge: {
       label: 'Microsoft Edge',
       regKey: 'HKEY_LOCAL_MACHINE\\\\SOFTWARE\\\\Policies\\\\Microsoft\\\\Edge',
+      psPath: 'HKLM:\\\\SOFTWARE\\\\Policies\\\\Microsoft\\\\Edge',
+      processName: 'msedge',
+      macAppName: 'Microsoft Edge',
+      linuxProcessNames: ['msedge', 'microsoft-edge'],
+      policyUrl: 'edge://policy',
       plistName: 'com.microsoft.Edge.plist',
       payloadType: 'com.microsoft.Edge',
       linuxDir: '/etc/opt/edge/policies/managed',
+      linuxPolicyFile: 'latch-edge-policy.json',
       regFile: 'latch-edge-windows-policy.reg',
+      psFile: 'latch-edge-lock.ps1',
+      macShFile: 'latch-edge-macos-lock.sh',
+      linuxShFile: 'latch-edge-linux-lock.sh',
     },
     brave: {
       label: 'Brave',
       regKey: 'HKEY_LOCAL_MACHINE\\\\SOFTWARE\\\\Policies\\\\BraveSoftware\\\\Brave',
+      psPath: 'HKLM:\\\\SOFTWARE\\\\Policies\\\\BraveSoftware\\\\Brave',
+      processName: 'brave',
+      macAppName: 'Brave Browser',
+      linuxProcessNames: ['brave', 'brave-browser'],
+      policyUrl: 'brave://policy',
       plistName: 'com.brave.Browser.plist',
       payloadType: 'com.brave.Browser',
       linuxDir: '/etc/brave/policies/managed',
+      linuxPolicyFile: 'latch-brave-policy.json',
       regFile: 'latch-brave-windows-policy.reg',
+      psFile: 'latch-brave-lock.ps1',
+      macShFile: 'latch-brave-macos-lock.sh',
+      linuxShFile: 'latch-brave-linux-lock.sh',
     },
     vivaldi: {
       label: 'Vivaldi',
       regKey: 'HKEY_LOCAL_MACHINE\\\\SOFTWARE\\\\Policies\\\\Vivaldi',
+      psPath: 'HKLM:\\\\SOFTWARE\\\\Policies\\\\Vivaldi',
+      processName: 'vivaldi',
+      macAppName: 'Vivaldi',
+      linuxProcessNames: ['vivaldi-bin', 'vivaldi'],
+      policyUrl: 'vivaldi://policy',
       plistName: 'com.vivaldi.Vivaldi.plist',
       payloadType: 'com.vivaldi.Vivaldi',
       linuxDir: '/etc/vivaldi/policies/managed',
+      linuxPolicyFile: 'latch-vivaldi-policy.json',
       regFile: 'latch-vivaldi-windows-policy.reg',
+      psFile: 'latch-vivaldi-lock.ps1',
+      macShFile: 'latch-vivaldi-macos-lock.sh',
+      linuxShFile: 'latch-vivaldi-linux-lock.sh',
     },
     opera: {
       label: 'Opera / Opera GX',
       regKey: 'HKEY_LOCAL_MACHINE\\\\SOFTWARE\\\\Policies\\\\Opera Software',
+      psPath: 'HKLM:\\\\SOFTWARE\\\\Policies\\\\Opera Software',
+      processName: 'opera',
+      macAppName: 'Opera',
+      linuxProcessNames: ['opera'],
+      policyUrl: 'opera://policy',
       plistName: 'com.operasoftware.Opera.plist',
       payloadType: 'com.operasoftware.Opera',
       linuxDir: '/etc/opera/policies/managed',
+      linuxPolicyFile: 'latch-opera-policy.json',
       regFile: 'latch-opera-windows-policy.reg',
+      psFile: 'latch-opera-lock.ps1',
+      macShFile: 'latch-opera-macos-lock.sh',
+      linuxShFile: 'latch-opera-linux-lock.sh',
     },
     chromium: {
       label: 'Chromium',
       regKey: 'HKEY_LOCAL_MACHINE\\\\SOFTWARE\\\\Policies\\\\Chromium',
+      psPath: 'HKLM:\\\\SOFTWARE\\\\Policies\\\\Chromium',
+      processName: 'chrome',
+      macAppName: 'Chromium',
+      linuxProcessNames: ['chromium', 'chromium-browser'],
+      policyUrl: 'chrome://policy',
       plistName: 'org.chromium.Chromium.plist',
       payloadType: 'org.chromium.Chromium',
       linuxDir: '/etc/chromium/policies/managed',
+      linuxPolicyFile: 'latch-chromium-policy.json',
       regFile: 'latch-chromium-windows-policy.reg',
+      psFile: 'latch-chromium-lock.ps1',
+      macShFile: 'latch-chromium-macos-lock.sh',
+      linuxShFile: 'latch-chromium-linux-lock.sh',
     },
   };
+  const policyOsSelect = document.getElementById('policyOsSelect');
   const policyBrowserSelect = document.getElementById('policyBrowserSelect');
   const policyOperaNote = document.getElementById('policyOperaNote');
   const policyDetectedIdNote = document.getElementById('policyDetectedIdNote');
   const policyValidationError = document.getElementById('policyValidationError');
   const openOsLockHelpLink = document.getElementById('openOsLockHelpLink');
+  const copyPolicyScriptBtn = document.getElementById('copyPolicyScriptBtn');
+  const copyPolicyScriptLabel = document.getElementById('copyPolicyScriptLabel');
+  const copyRemovePolicyBtn = document.getElementById('copyRemovePolicyBtn');
+  const copyRemovePolicyLabel = document.getElementById('copyRemovePolicyLabel');
+  const policyScriptPreviewWrap = document.getElementById('policyScriptModal');
+  const policyScriptModalHeading = document.getElementById('policyScriptModalHeading');
+  const policyScriptModalIcon = document.getElementById('policyScriptModalIcon');
+  const copyPolicyModalAgainBtn = document.getElementById('copyPolicyModalAgainBtn');
+  const copyPolicyModalAgainLabel = document.getElementById('copyPolicyModalAgainLabel');
+  const policyScriptModalDoneBtn = document.getElementById('policyScriptModalDoneBtn');
+  const policyScriptPreviewTitle = document.getElementById('policyScriptPreviewTitle');
+  const policyScriptPreviewCode = document.getElementById('policyScriptPreviewCode');
+  const hidePolicyScriptPreviewBtn = document.getElementById('hidePolicyScriptPreviewBtn');
+  const policyOsButtons = document.querySelectorAll('[data-os-group]');
+
+  const encodeUtf16LeWithBom = (text) => {
+    const bytes = new Uint8Array(2 + text.length * 2);
+    bytes[0] = 0xff;
+    bytes[1] = 0xfe;
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      bytes[2 + i * 2] = code & 0xff;
+      bytes[2 + i * 2 + 1] = (code >> 8) & 0xff;
+    }
+    return bytes;
+  };
+
+  const buildPolicyRuleEntry = (updateUrl) => ({
+    installation_mode: 'force_installed',
+    update_url: updateUrl,
+  });
+
+  const buildWindowsPowerShellScript = (targetCfg, extId, updateUrl, forFile) => {
+    const ruleEntry = buildPolicyRuleEntry(updateUrl);
+    const jsonStr = JSON.stringify({ [extId]: ruleEntry }).replace(/'/g, "''");
+    const lines = [];
+    if (forFile) {
+      lines.push('#Requires -RunAsAdministrator', '');
+    }
+    lines.push(
+      '$path = "' + targetCfg.psPath + '"',
+      "$json = '" + jsonStr + "'",
+      '',
+      '# Make sure the key exists',
+      'New-Item -Path $path -Force | Out-Null',
+      '',
+      '# Write the value as a string',
+      'New-ItemProperty -Path $path -Name "ExtensionSettings" -PropertyType String -Value $json -Force | Out-Null',
+      '',
+      '# Verify what was written',
+      '(Get-ItemProperty -Path $path).ExtensionSettings',
+      '',
+      '# Fully close ' + targetCfg.label + ', including background processes',
+      'Get-Process ' + targetCfg.processName + ' -ErrorAction SilentlyContinue | Stop-Process -Force'
+    );
+    if (forFile) {
+      lines.push(
+        '',
+        'Write-Host "Done. Reopen ' + targetCfg.label + ' and check ' + targetCfg.policyUrl + ' (Status: OK)." -ForegroundColor Green'
+      );
+    }
+    return lines.join('\\r\\n');
+  };
+
+  const buildMacOsPlistXml = (extId, updateUrl) => {
+    return '<?xml version="1.0" encoding="UTF-8"?>\\n' +
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\\n' +
+      '<plist version="1.0">\\n' +
+      '<dict>\\n' +
+      '  <key>ExtensionSettings</key>\\n' +
+      '  <dict>\\n' +
+      '    <key>' + extId + '</key>\\n' +
+      '    <dict>\\n' +
+      '      <key>installation_mode</key>\\n' +
+      '      <string>force_installed</string>\\n' +
+      '      <key>update_url</key>\\n' +
+      '      <string>' + updateUrl + '</string>\\n' +
+      '    </dict>\\n' +
+      '  </dict>\\n' +
+      '</dict>\\n' +
+      '</plist>';
+  };
+
+  const buildMacOsShellScript = (targetCfg, extId, updateUrl, forFile) => {
+    const plistPath = '/Library/Managed Preferences/' + targetCfg.plistName;
+    const plistXml = buildMacOsPlistXml(extId, updateUrl);
+    const lines = [];
+    if (forFile) {
+      lines.push('#!/usr/bin/env bash', 'set -euo pipefail', '');
+    }
+    lines.push(
+      'PLIST_PATH="' + plistPath + '"',
+      '',
+      '# Make sure Managed Preferences exists',
+      'sudo mkdir -p "/Library/Managed Preferences"',
+      '',
+      '# Write the policy plist',
+      "sudo tee \\"$PLIST_PATH\\" > /dev/null <<'EOF'",
+      plistXml,
+      'EOF',
+      '',
+      '# Set permissions and refresh macOS preferences cache',
+      'sudo chown root:wheel "$PLIST_PATH"',
+      'sudo chmod 644 "$PLIST_PATH"',
+      'sudo killall cfprefsd 2>/dev/null || true',
+      '',
+      '# Verify what was written',
+      'plutil -p "$PLIST_PATH"',
+      '',
+      '# Quit ' + targetCfg.label + ' so the policy loads on next launch',
+      'osascript -e \\'tell application "' + targetCfg.macAppName + '" to quit\\' 2>/dev/null || true'
+    );
+    if (forFile) {
+      lines.push('', 'echo "Done. Reopen ' + targetCfg.label + ' and check ' + targetCfg.policyUrl + ' (Status: OK)."');
+    }
+    return lines.join('\\n');
+  };
+
+  const buildLinuxShellScript = (targetCfg, extId, updateUrl, forFile) => {
+    const ruleEntry = buildPolicyRuleEntry(updateUrl);
+    const jsonContent = JSON.stringify({ ExtensionSettings: { [extId]: ruleEntry } }, null, 2);
+    const policyPath = targetCfg.linuxDir + '/' + targetCfg.linuxPolicyFile;
+    const closeCmd = targetCfg.linuxProcessNames.map((p) => 'pkill -x "' + p + '" 2>/dev/null').join(' || ') + ' || true';
+    const lines = [];
+    if (forFile) {
+      lines.push('#!/usr/bin/env bash', 'set -euo pipefail', '');
+    }
+    lines.push(
+      'POLICY_DIR="' + targetCfg.linuxDir + '"',
+      'POLICY_FILE="' + policyPath + '"',
+      '',
+      '# Make sure the managed policy folder exists',
+      'sudo mkdir -p "$POLICY_DIR"',
+      '',
+      '# Write the policy JSON',
+      "sudo tee \\"$POLICY_FILE\\" > /dev/null <<'EOF'",
+      jsonContent,
+      'EOF',
+      'sudo chmod 644 "$POLICY_FILE"',
+      '',
+      '# Verify what was written',
+      'cat "$POLICY_FILE"',
+      '',
+      '# Close ' + targetCfg.label + ', including background processes',
+      closeCmd
+    );
+    if (forFile) {
+      lines.push('', 'echo "Done. Reopen ' + targetCfg.label + ' and check ' + targetCfg.policyUrl + ' (Status: OK)."');
+    }
+    return lines.join('\\n');
+  };
+
+  const buildPolicyCommandScript = (os, targetCfg, extId, updateUrl, forFile) => {
+    if (os === 'macos') return buildMacOsShellScript(targetCfg, extId, updateUrl, forFile);
+    if (os === 'linux') return buildLinuxShellScript(targetCfg, extId, updateUrl, forFile);
+    return buildWindowsPowerShellScript(targetCfg, extId, updateUrl, forFile);
+  };
+  const buildPolicyRemoveScript = (os, targetCfg) => {
+    if (os === 'macos') {
+      const plistPath = '/Library/Managed Preferences/' + targetCfg.plistName;
+      return [
+        'PLIST_PATH="' + plistPath + '"',
+        '',
+        '# Remove the managed policy plist',
+        'sudo rm -f "$PLIST_PATH"',
+        '',
+        '# Refresh macOS preferences cache',
+        'sudo killall cfprefsd 2>/dev/null || true',
+        '',
+        '# Verify it was removed',
+        'test -f "$PLIST_PATH" && echo "Still exists" || echo "Removed."',
+        '',
+        '# Quit ' + targetCfg.label + ' so the change applies on next launch',
+        'osascript -e \\'tell application "' + targetCfg.macAppName + '" to quit\\' 2>/dev/null || true',
+      ].join('\\n');
+    }
+    if (os === 'linux') {
+      const policyPath = targetCfg.linuxDir + '/' + targetCfg.linuxPolicyFile;
+      const closeCmd = targetCfg.linuxProcessNames.map((p) => 'pkill -x "' + p + '" 2>/dev/null').join(' || ') + ' || true';
+      return [
+        'POLICY_FILE="' + policyPath + '"',
+        '',
+        '# Remove the managed policy JSON',
+        'sudo rm -f "$POLICY_FILE"',
+        '',
+        '# Verify it was removed',
+        'test -f "$POLICY_FILE" && echo "Still exists" || echo "Removed."',
+        '',
+        '# Close ' + targetCfg.label + ', including background processes',
+        closeCmd,
+      ].join('\\n');
+    }
+    return [
+      '$path = "' + targetCfg.psPath + '"',
+      '',
+      '# Remove the ExtensionSettings policy',
+      'Remove-ItemProperty -Path $path -Name "ExtensionSettings" -ErrorAction SilentlyContinue',
+      '',
+      '# Verify it was removed (empty output means removed)',
+      '(Get-ItemProperty -Path $path -ErrorAction SilentlyContinue).ExtensionSettings',
+      '',
+      '# Fully close ' + targetCfg.label + ', including background processes',
+      'Get-Process ' + targetCfg.processName + ' -ErrorAction SilentlyContinue | Stop-Process -Force',
+    ].join('\\r\\n');
+  };
 
   const normalizeExtId = (raw) => {
     const trimmed = String(raw || '').trim();
@@ -11361,19 +11790,135 @@ html.dark .dur-num-wrap:focus-within {
     if (/Chromium/i.test(ua)) return 'chromium';
     return 'chrome';
   };
+  const detectDefaultHelpOs = () => {
+    if (typeof navigator === 'undefined') return 'windows';
+    const hint = ((navigator.platform || '') + ' ' + (navigator.userAgent || '')).trim();
+    if (/Mac|Darwin/i.test(hint)) return 'macos';
+    if (/Linux|X11/i.test(hint) && !/Android/i.test(hint)) return 'linux';
+    return 'windows';
+  };
+  const getCopyButtonDefaultLabel = (os) => (os === 'windows' ? 'Copy PowerShell' : 'Copy Terminal Script');
+  const getPreviewTitle = (os, label) => {
+    if (os === 'macos') return 'Run in macOS Terminal (prompts for password) — quits ' + label + ' when applied';
+    if (os === 'linux') return 'Run in Linux Terminal (prompts for sudo) — closes ' + label + ' when applied';
+    return 'Run in Windows PowerShell (as Administrator) — closes ' + label + ' when applied';
+  };
+  const syncPolicyOsButtons = () => {
+    const os = (policyOsSelect && policyOsSelect.value) || 'windows';
+    policyOsButtons.forEach((btn) => {
+      btn.style.display = btn.getAttribute('data-os-group') === os ? 'inline-flex' : 'none';
+    });
+    if (copyPolicyScriptLabel) {
+      copyPolicyScriptLabel.textContent = getCopyButtonDefaultLabel(os);
+    }
+  };
   const updatePolicyOperaState = () => {
     const key = (policyBrowserSelect && policyBrowserSelect.value) || 'chrome';
     if (policyOperaNote) {
       policyOperaNote.style.display = key === 'opera' ? 'block' : 'none';
     }
   };
+  if (policyOsSelect) {
+    policyOsSelect.value = detectDefaultHelpOs();
+    syncPolicyOsButtons();
+    if (window.LatchDropdown) {
+      window.LatchDropdown.enhance(policyOsSelect, {
+        variant: 'default',
+        menuAlign: 'right',
+        minMenuWidth: 128,
+      });
+    }
+  }
   if (policyBrowserSelect) {
     policyBrowserSelect.value = detectDefaultPolicyTarget();
     updatePolicyOperaState();
     policyBrowserSelect.addEventListener('change', updatePolicyOperaState);
   }
+
+  const osLockHelpOsSelect = document.getElementById('osLockHelpOsSelect');
+  const osLockHelpBrowserSelect = document.getElementById('osLockHelpBrowserSelect');
+  const osLockHelpOperaNote = document.getElementById('osLockHelpOperaNote');
+  const osGuideBlocks = document.querySelectorAll('[data-os-guide]');
+  const syncOsGuideVisibility = () => {
+    const selectedOs = (osLockHelpOsSelect && osLockHelpOsSelect.value) || 'windows';
+    const selectedBrowserKey = (osLockHelpBrowserSelect && osLockHelpBrowserSelect.value) || 'chrome';
+    const cfg = CHROMIUM_POLICY_TARGETS[selectedBrowserKey] || CHROMIUM_POLICY_TARGETS.chrome;
+    const osLabel = selectedOs === 'macos' ? 'macOS' : selectedOs === 'linux' ? 'Linux' : 'Windows';
+    const extUrl =
+      selectedBrowserKey === 'edge'
+        ? 'edge://extensions'
+        : selectedBrowserKey === 'brave'
+        ? 'brave://extensions'
+        : selectedBrowserKey === 'vivaldi'
+        ? 'vivaldi://extensions'
+        : selectedBrowserKey === 'opera'
+        ? 'opera://extensions'
+        : 'chrome://extensions';
+
+    osGuideBlocks.forEach((el) => {
+      el.style.display = el.getAttribute('data-os-guide') === selectedOs ? 'flex' : 'none';
+    });
+    if (osLockHelpOperaNote) {
+      osLockHelpOperaNote.style.display = selectedBrowserKey === 'opera' ? 'block' : 'none';
+    }
+    const setTextAll = (selector, text) => {
+      document.querySelectorAll(selector).forEach((node) => {
+        node.textContent = text;
+      });
+    };
+    setTextAll('[data-help-os-label]', osLabel);
+    setTextAll('[data-help-browser-label]', cfg.label);
+    setTextAll('[data-help-policy-url]', cfg.policyUrl);
+    setTextAll('[data-help-extensions-url]', extUrl);
+    setTextAll('[data-help-reg-file]', cfg.regFile);
+    setTextAll('[data-help-win-remove]', 'Remove-ItemProperty -Path "' + cfg.psPath + '" -Name "ExtensionSettings" -ErrorAction SilentlyContinue');
+    setTextAll('[data-help-mac-sh]', cfg.macShFile);
+    setTextAll('[data-help-plist-path]', '/Library/Managed Preferences/' + cfg.plistName);
+    setTextAll('[data-help-mac-remove]', 'sudo rm -f "/Library/Managed Preferences/' + cfg.plistName + '" && sudo killall cfprefsd');
+    setTextAll('[data-help-linux-sh]', cfg.linuxShFile);
+    setTextAll('[data-help-linux-dir]', cfg.linuxDir);
+    setTextAll('[data-help-linux-file]', cfg.linuxPolicyFile);
+    setTextAll('[data-help-linux-remove]', 'sudo rm -f "' + cfg.linuxDir + '/' + cfg.linuxPolicyFile + '"');
+    document.querySelectorAll('[data-help-linux-row]').forEach((row) => {
+      const isMatch = row.getAttribute('data-help-linux-row') === selectedBrowserKey;
+      row.style.outline = isMatch ? '1px solid var(--accent)' : 'none';
+      row.style.opacity = isMatch ? '1' : '0.82';
+    });
+  };
+  if (osLockHelpOsSelect) {
+    osLockHelpOsSelect.value = detectDefaultHelpOs();
+    osLockHelpOsSelect.addEventListener('change', syncOsGuideVisibility);
+    if (window.LatchDropdown) {
+      window.LatchDropdown.enhance(osLockHelpOsSelect, {
+        variant: 'default',
+        menuAlign: 'right',
+        minMenuWidth: 128,
+      });
+    }
+  }
+  if (osLockHelpBrowserSelect) {
+    osLockHelpBrowserSelect.value = detectDefaultPolicyTarget();
+    osLockHelpBrowserSelect.addEventListener('change', syncOsGuideVisibility);
+    if (window.LatchDropdown) {
+      window.LatchDropdown.enhance(osLockHelpBrowserSelect, {
+        variant: 'default',
+        menuAlign: 'right',
+        minMenuWidth: 172,
+      });
+    }
+  }
+  syncOsGuideVisibility();
   if (openOsLockHelpLink) {
     openOsLockHelpLink.addEventListener('click', () => {
+      if (osLockHelpOsSelect && policyOsSelect) {
+        osLockHelpOsSelect.value = policyOsSelect.value;
+        osLockHelpOsSelect.dispatchEvent(new Event('change'));
+      }
+      if (osLockHelpBrowserSelect && policyBrowserSelect) {
+        osLockHelpBrowserSelect.value = policyBrowserSelect.value;
+        osLockHelpBrowserSelect.dispatchEvent(new Event('change'));
+      }
+      syncOsGuideVisibility();
       const helpDockBtn = document.querySelector('.dock-btn[data-sec="how-it-works"]');
       if (helpDockBtn) helpDockBtn.click();
       requestAnimationFrame(() => {
@@ -11383,34 +11928,6 @@ html.dark .dur-num-wrap:focus-within {
         }
       });
     });
-  }
-
-  const osLockHelpOsSelect = document.getElementById('osLockHelpOsSelect');
-  const osGuideBlocks = document.querySelectorAll('[data-os-guide]');
-  const detectDefaultHelpOs = () => {
-    if (typeof navigator === 'undefined') return 'windows';
-    const hint = ((navigator.platform || '') + ' ' + (navigator.userAgent || '')).trim();
-    if (/Mac|Darwin/i.test(hint)) return 'macos';
-    if (/Linux|X11/i.test(hint) && !/Android/i.test(hint)) return 'linux';
-    return 'windows';
-  };
-  const syncOsGuideVisibility = () => {
-    const selectedOs = (osLockHelpOsSelect && osLockHelpOsSelect.value) || 'windows';
-    osGuideBlocks.forEach((el) => {
-      el.style.display = el.getAttribute('data-os-guide') === selectedOs ? 'flex' : 'none';
-    });
-  };
-  if (osLockHelpOsSelect) {
-    osLockHelpOsSelect.value = detectDefaultHelpOs();
-    syncOsGuideVisibility();
-    osLockHelpOsSelect.addEventListener('change', syncOsGuideVisibility);
-    if (window.LatchDropdown) {
-      window.LatchDropdown.enhance(osLockHelpOsSelect, {
-        variant: 'default',
-        menuAlign: 'right',
-        minMenuWidth: 140,
-      });
-    }
   }
 
   const runtimeManifest =
@@ -11450,6 +11967,160 @@ html.dark .dur-num-wrap:focus-within {
     return { extId: detectedRuntimeExtId, updateUrl: detectedManifestUpdateUrl };
   };
 
+  let activePolicyScriptMode = 'install';
+  let activePolicyScriptText = '';
+  const openPolicyScriptModal = (mode, os, targetCfg, script) => {
+    activePolicyScriptMode = mode;
+    activePolicyScriptText = script;
+    if (policyScriptModalHeading) {
+      policyScriptModalHeading.textContent =
+        mode === 'remove'
+          ? 'Remove Policy Script — ' + targetCfg.label
+          : (os === 'windows' ? 'PowerShell' : 'Terminal') + ' Script — ' + targetCfg.label;
+    }
+    if (policyScriptModalIcon) {
+      if (mode === 'remove') {
+        policyScriptModalIcon.style.background = 'rgba(239,68,68,0.12)';
+        policyScriptModalIcon.style.color = '#ef4444';
+        policyScriptModalIcon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>';
+      } else {
+        policyScriptModalIcon.style.background = '';
+        policyScriptModalIcon.style.color = '';
+        policyScriptModalIcon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>';
+      }
+    }
+    if (policyScriptPreviewTitle) {
+      policyScriptPreviewTitle.textContent =
+        'Copied to clipboard · ' +
+        (mode === 'remove' ? getRemovePreviewTitle(os, targetCfg.label) : getPreviewTitle(os, targetCfg.label));
+    }
+    if (policyScriptPreviewCode) {
+      policyScriptPreviewCode.textContent = script;
+    }
+    if (policyScriptPreviewWrap) {
+      policyScriptPreviewWrap.classList.add('open');
+    }
+  };
+  const closePolicyScriptModal = () => {
+    if (policyScriptPreviewWrap) {
+      policyScriptPreviewWrap.classList.remove('open');
+    }
+  };
+  const getRemovePreviewTitle = (os, label) => {
+    if (os === 'macos') return 'Run in macOS Terminal (prompts for password) to remove ' + label + "'s policy";
+    if (os === 'linux') return 'Run in Linux Terminal (prompts for sudo) to remove ' + label + "'s policy";
+    return 'Run in Windows PowerShell (as Administrator) to remove ' + label + "'s policy";
+  };
+  const refreshScriptPreviewIfOpen = () => {
+    if (!policyScriptPreviewWrap || !policyScriptPreviewWrap.classList.contains('open')) return;
+    const os = (policyOsSelect && policyOsSelect.value) || 'windows';
+    const browserKey = (policyBrowserSelect && policyBrowserSelect.value) || 'chrome';
+    const targetCfg = CHROMIUM_POLICY_TARGETS[browserKey] || CHROMIUM_POLICY_TARGETS.chrome;
+    if (activePolicyScriptMode === 'remove') {
+      openPolicyScriptModal('remove', os, targetCfg, buildPolicyRemoveScript(os, targetCfg));
+      return;
+    }
+    if (!/^[a-p]{32}$/.test(detectedRuntimeExtId)) return;
+    openPolicyScriptModal(
+      'install',
+      os,
+      targetCfg,
+      buildPolicyCommandScript(
+        os,
+        targetCfg,
+        detectedRuntimeExtId,
+        detectedManifestUpdateUrl,
+        false
+      )
+    );
+  };
+  if (policyOsSelect) {
+    policyOsSelect.addEventListener('change', () => {
+      syncPolicyOsButtons();
+      refreshScriptPreviewIfOpen();
+    });
+  }
+  if (policyBrowserSelect) {
+    policyBrowserSelect.addEventListener('change', refreshScriptPreviewIfOpen);
+  }
+  if (hidePolicyScriptPreviewBtn) {
+    hidePolicyScriptPreviewBtn.addEventListener('click', closePolicyScriptModal);
+  }
+  if (policyScriptModalDoneBtn) {
+    policyScriptModalDoneBtn.addEventListener('click', closePolicyScriptModal);
+  }
+  if (policyScriptPreviewWrap) {
+    policyScriptPreviewWrap.addEventListener('click', (e) => {
+      if (e.target === policyScriptPreviewWrap) closePolicyScriptModal();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && policyScriptPreviewWrap && policyScriptPreviewWrap.classList.contains('open')) {
+      closePolicyScriptModal();
+    }
+  });
+  if (copyPolicyModalAgainBtn) {
+    copyPolicyModalAgainBtn.addEventListener('click', async () => {
+      if (!activePolicyScriptText) return;
+      try {
+        await navigator.clipboard.writeText(activePolicyScriptText);
+        if (copyPolicyModalAgainLabel) {
+          copyPolicyModalAgainLabel.textContent = 'Copied';
+          setTimeout(() => {
+            copyPolicyModalAgainLabel.textContent = 'Copy Again';
+          }, 2000);
+        }
+      } catch {}
+    });
+  }
+  if (copyRemovePolicyBtn) {
+    copyRemovePolicyBtn.addEventListener('click', async () => {
+      const os = (policyOsSelect && policyOsSelect.value) || 'windows';
+      const browserKey = (policyBrowserSelect && policyBrowserSelect.value) || 'chrome';
+      const targetCfg = CHROMIUM_POLICY_TARGETS[browserKey] || CHROMIUM_POLICY_TARGETS.chrome;
+      const script = buildPolicyRemoveScript(os, targetCfg);
+      if (policyValidationError) policyValidationError.style.display = 'none';
+      openPolicyScriptModal('remove', os, targetCfg, script);
+      try {
+        await navigator.clipboard.writeText(script);
+        if (copyRemovePolicyLabel) {
+          copyRemovePolicyLabel.textContent = 'Copied Remove Script';
+          setTimeout(() => {
+            copyRemovePolicyLabel.textContent = 'Copy Remove Script';
+          }, 2000);
+        }
+      } catch {}
+    });
+  }
+  if (copyPolicyScriptBtn) {
+    copyPolicyScriptBtn.addEventListener('click', async () => {
+      const vars = getValidatedPolicyVars();
+      if (!vars) return;
+      const os = (policyOsSelect && policyOsSelect.value) || 'windows';
+      const browserKey = (policyBrowserSelect && policyBrowserSelect.value) || 'chrome';
+      const targetCfg = CHROMIUM_POLICY_TARGETS[browserKey] || CHROMIUM_POLICY_TARGETS.chrome;
+      const script = buildPolicyCommandScript(
+        os,
+        targetCfg,
+        vars.extId,
+        vars.updateUrl,
+        false
+      );
+      openPolicyScriptModal('install', os, targetCfg, script);
+      try {
+        await navigator.clipboard.writeText(script);
+        if (copyPolicyScriptLabel) {
+          copyPolicyScriptLabel.textContent = os === 'windows' ? 'Copied PowerShell' : 'Copied Terminal Script';
+          setTimeout(() => {
+            copyPolicyScriptLabel.textContent = getCopyButtonDefaultLabel(
+              (policyOsSelect && policyOsSelect.value) || 'windows'
+            );
+          }, 2000);
+        }
+      } catch {}
+    });
+  }
+
   // Policy downloads
   document.querySelectorAll('.policy-dl').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -11459,24 +12130,20 @@ html.dark .dur-num-wrap:focus-within {
       const browserKey = (policyBrowserSelect && policyBrowserSelect.value) || 'chrome';
       const targetCfg = CHROMIUM_POLICY_TARGETS[browserKey] || CHROMIUM_POLICY_TARGETS.chrome;
       const { extId, updateUrl } = vars;
-      const isEdge = browserKey === 'edge';
-      const ruleEntry = isEdge
-        ? {
-            installation_mode: 'force_installed',
-            update_url: updateUrl,
-            toolbar_state: 'force_shown',
-          }
-        : {
-            installation_mode: 'force_installed',
-            update_url: updateUrl,
-            toolbar_pin: 'force_pinned',
-          };
+      const ruleEntry = buildPolicyRuleEntry(updateUrl);
       const policyObj = { [extId]: ruleEntry };
-      const toolbarKey = isEdge ? 'toolbar_state' : 'toolbar_pin';
-      const toolbarVal = isEdge ? 'force_shown' : 'force_pinned';
-      let name = 'latch-linux-policy.json';
+      let name = targetCfg.linuxPolicyFile;
       let content = JSON.stringify({ ExtensionSettings: policyObj }, null, 2);
-      if (os === 'windows') {
+      if (os === 'windows-ps1') {
+        name = targetCfg.psFile;
+        content = buildWindowsPowerShellScript(targetCfg, extId, updateUrl, true);
+      } else if (os === 'macos-sh') {
+        name = targetCfg.macShFile;
+        content = buildMacOsShellScript(targetCfg, extId, updateUrl, true);
+      } else if (os === 'linux-sh') {
+        name = targetCfg.linuxShFile;
+        content = buildLinuxShellScript(targetCfg, extId, updateUrl, true);
+      } else if (os === 'windows') {
         name = targetCfg.regFile;
         const escapedJson = JSON.stringify(policyObj).replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"');
         content = 'Windows Registry Editor Version 5.00\\r\\n\\r\\n[' + targetCfg.regKey + ']\\r\\n"ExtensionSettings"="' + escapedJson + '"\\r\\n';
@@ -11497,8 +12164,6 @@ html.dark .dur-num-wrap:focus-within {
           '          <string>force_installed</string>\\n' +
           '          <key>update_url</key>\\n' +
           '          <string>' + updateUrl + '</string>\\n' +
-          '          <key>' + toolbarKey + '</key>\\n' +
-          '          <string>' + toolbarVal + '</string>\\n' +
           '        </dict>\\n' +
           '      </dict>\\n' +
           '      <key>PayloadDisplayName</key>\\n' +
@@ -11529,26 +12194,11 @@ html.dark .dur-num-wrap:focus-within {
           '</plist>\\n';
       } else if (os === 'macos-plist') {
         name = targetCfg.plistName;
-        content = '<?xml version="1.0" encoding="UTF-8"?>\\n' +
-          '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\\n' +
-          '<plist version="1.0">\\n' +
-          '<dict>\\n' +
-          '  <key>ExtensionSettings</key>\\n' +
-          '  <dict>\\n' +
-          '    <key>' + extId + '</key>\\n' +
-          '    <dict>\\n' +
-          '      <key>installation_mode</key>\\n' +
-          '      <string>force_installed</string>\\n' +
-          '      <key>update_url</key>\\n' +
-          '      <string>' + updateUrl + '</string>\\n' +
-          '      <key>' + toolbarKey + '</key>\\n' +
-          '      <string>' + toolbarVal + '</string>\\n' +
-          '    </dict>\\n' +
-          '  </dict>\\n' +
-          '</dict>\\n' +
-          '</plist>\\n';
+        content = buildMacOsPlistXml(extId, updateUrl) + '\\n';
       }
-      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const blob = os === 'windows'
+        ? new Blob([encodeUtf16LeWithBom(content)], { type: 'text/plain;charset=utf-16le' })
+        : new Blob([content], { type: 'text/plain;charset=utf-8' });
       const u = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = u;

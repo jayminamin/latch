@@ -165,14 +165,14 @@ export async function createPopupActionIconPng(
   ctx.clearRect(0, 0, size, size);
 
   const center = size / 2;
-  const radius = size <= 16 ? size * 0.47 : size * 0.46;
+  const radius = size * 0.49;
   ctx.beginPath();
   ctx.arc(center, center, radius, 0, Math.PI * 2);
   ctx.closePath();
   ctx.fillStyle = accentColor || '#E07A4B';
   ctx.fill();
 
-  const iconBox = size * 0.56;
+  const iconBox = size * 0.5;
   const offset = (size - iconBox) / 2;
   const scale = iconBox / 24;
   const path = new Path2D(LATCH_OUTLINE_LOCK_PATH);
@@ -183,7 +183,7 @@ export async function createPopupActionIconPng(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = lockColor || '#0A0A0A';
-  ctx.lineWidth = size <= 16 ? 2.35 : 2.1;
+  ctx.lineWidth = size <= 16 ? 2.35 : 2.15;
   ctx.stroke(path);
   ctx.restore();
 

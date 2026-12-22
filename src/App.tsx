@@ -350,6 +350,10 @@ export default function App() {
   const [manualSettingsLock, setManualSettingsLock] = useState(false);
   const [focusMasterTrigger, setFocusMasterTrigger] = useState(0);
   const [focusOsLockHelpTrigger, setFocusOsLockHelpTrigger] = useState(0);
+  const [preferredHelpOs, setPreferredHelpOs] = useState<'windows' | 'macos' | 'linux' | undefined>(undefined);
+  const [preferredHelpBrowser, setPreferredHelpBrowser] = useState<
+    'chrome' | 'edge' | 'brave' | 'vivaldi' | 'opera' | 'chromium' | undefined
+  >(undefined);
   const [saveDropdownOpen, setSaveDropdownOpen] = useState(false);
   const saveDockRef = useRef<HTMLDivElement | null>(null);
 
@@ -1791,7 +1795,9 @@ export default function App() {
                     settings: { ...prev.settings, ...patch },
                   }))
                 }
-                onOpenOsLockHelp={() => {
+                onOpenOsLockHelp={(os, browser) => {
+                  if (os) setPreferredHelpOs(os);
+                  if (browser) setPreferredHelpBrowser(browser);
                   setSection('how-it-works');
                   setFocusOsLockHelpTrigger((n) => n + 1);
                 }}
@@ -1803,6 +1809,8 @@ export default function App() {
                 backupSnapshot={draftConfig}
                 onImportBackup={handleImportBackupConfig}
                 focusOsLockTrigger={focusOsLockHelpTrigger}
+                preferredOs={preferredHelpOs}
+                preferredBrowser={preferredHelpBrowser}
               />
             )}
 

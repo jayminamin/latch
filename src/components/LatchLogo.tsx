@@ -81,7 +81,7 @@ export const LatchToolbarIcon: React.FC<LatchToolbarIconProps> = ({
   lockColor,
   className = '',
 }) => {
-  const iconSize = Math.max(10, Math.round(size * 0.56));
+  const iconSize = Math.max(9, Math.round(size * 0.5));
   const resolvedLockColor =
     lockColor ??
     (accentColor.startsWith('#')

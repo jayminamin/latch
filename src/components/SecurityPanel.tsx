@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Download, Eye, EyeOff, HelpCircle, KeyRound } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowUpRight, Check, Copy, Download, Eye, EyeOff, HelpCircle, KeyRound, Terminal, Trash2, X } from 'lucide-react';
 import { AuthConfig, SecurityQuestionItem, SecuritySettings } from '../types/latch';
 import { SECURITY_QUESTION_PRESETS } from '../data/presets';
 import { generateSalt, hashSecret, verifySecret } from '../utils/crypto';
@@ -9,70 +10,359 @@ import { HoverTip } from './HoverTip';
 import { LatchSelect } from './LatchSelect';
 import { IdleMinutesSelector } from './MinutesInput';
 
-type ChromiumPolicyTarget = 'chrome' | 'edge' | 'brave' | 'vivaldi' | 'opera' | 'chromium';
+export type ChromiumPolicyTarget = 'chrome' | 'edge' | 'brave' | 'vivaldi' | 'opera' | 'chromium';
+export type PolicyOs = 'windows' | 'macos' | 'linux';
 
 const CHROME_WEBSTORE_UPDATE_URL = 'https://clients2.google.com/service/update2/crx';
 
-const CHROMIUM_POLICY_TARGETS: Record<
-  ChromiumPolicyTarget,
-  {
-    label: string;
-    regKey: string;
-    plistName: string;
-    payloadType: string;
-    linuxDir: string;
-    regFile: string;
-  }
-> = {
+interface ChromiumPolicyConfig {
+  label: string;
+  regKey: string;
+  psPath: string;
+  processName: string;
+  macAppName: string;
+  linuxProcessNames: string[];
+  policyUrl: string;
+  plistName: string;
+  payloadType: string;
+  linuxDir: string;
+  linuxPolicyFile: string;
+  regFile: string;
+  psFile: string;
+  macShFile: string;
+  linuxShFile: string;
+}
+
+export const CHROMIUM_POLICY_TARGETS: Record<ChromiumPolicyTarget, ChromiumPolicyConfig> = {
   chrome: {
     label: 'Google Chrome',
     regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome',
+    psPath: 'HKLM:\\SOFTWARE\\Policies\\Google\\Chrome',
+    processName: 'chrome',
+    macAppName: 'Google Chrome',
+    linuxProcessNames: ['chrome', 'google-chrome'],
+    policyUrl: 'chrome://policy',
     plistName: 'com.google.Chrome.plist',
     payloadType: 'com.google.Chrome',
     linuxDir: '/etc/opt/chrome/policies/managed',
+    linuxPolicyFile: 'latch-chrome-policy.json',
     regFile: 'latch-chrome-windows-policy.reg',
+    psFile: 'latch-chrome-lock.ps1',
+    macShFile: 'latch-chrome-macos-lock.sh',
+    linuxShFile: 'latch-chrome-linux-lock.sh',
   },
   edge: {
     label: 'Microsoft Edge',
     regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge',
+    psPath: 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge',
+    processName: 'msedge',
+    macAppName: 'Microsoft Edge',
+    linuxProcessNames: ['msedge', 'microsoft-edge'],
+    policyUrl: 'edge://policy',
     plistName: 'com.microsoft.Edge.plist',
     payloadType: 'com.microsoft.Edge',
     linuxDir: '/etc/opt/edge/policies/managed',
+    linuxPolicyFile: 'latch-edge-policy.json',
     regFile: 'latch-edge-windows-policy.reg',
+    psFile: 'latch-edge-lock.ps1',
+    macShFile: 'latch-edge-macos-lock.sh',
+    linuxShFile: 'latch-edge-linux-lock.sh',
   },
   brave: {
     label: 'Brave',
     regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\BraveSoftware\\Brave',
+    psPath: 'HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave',
+    processName: 'brave',
+    macAppName: 'Brave Browser',
+    linuxProcessNames: ['brave', 'brave-browser'],
+    policyUrl: 'brave://policy',
     plistName: 'com.brave.Browser.plist',
     payloadType: 'com.brave.Browser',
     linuxDir: '/etc/brave/policies/managed',
+    linuxPolicyFile: 'latch-brave-policy.json',
     regFile: 'latch-brave-windows-policy.reg',
+    psFile: 'latch-brave-lock.ps1',
+    macShFile: 'latch-brave-macos-lock.sh',
+    linuxShFile: 'latch-brave-linux-lock.sh',
   },
   vivaldi: {
     label: 'Vivaldi',
     regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Vivaldi',
+    psPath: 'HKLM:\\SOFTWARE\\Policies\\Vivaldi',
+    processName: 'vivaldi',
+    macAppName: 'Vivaldi',
+    linuxProcessNames: ['vivaldi-bin', 'vivaldi'],
+    policyUrl: 'vivaldi://policy',
     plistName: 'com.vivaldi.Vivaldi.plist',
     payloadType: 'com.vivaldi.Vivaldi',
     linuxDir: '/etc/vivaldi/policies/managed',
+    linuxPolicyFile: 'latch-vivaldi-policy.json',
     regFile: 'latch-vivaldi-windows-policy.reg',
+    psFile: 'latch-vivaldi-lock.ps1',
+    macShFile: 'latch-vivaldi-macos-lock.sh',
+    linuxShFile: 'latch-vivaldi-linux-lock.sh',
   },
   opera: {
     label: 'Opera / Opera GX',
     regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Opera Software',
+    psPath: 'HKLM:\\SOFTWARE\\Policies\\Opera Software',
+    processName: 'opera',
+    macAppName: 'Opera',
+    linuxProcessNames: ['opera'],
+    policyUrl: 'opera://policy',
     plistName: 'com.operasoftware.Opera.plist',
     payloadType: 'com.operasoftware.Opera',
     linuxDir: '/etc/opera/policies/managed',
+    linuxPolicyFile: 'latch-opera-policy.json',
     regFile: 'latch-opera-windows-policy.reg',
+    psFile: 'latch-opera-lock.ps1',
+    macShFile: 'latch-opera-macos-lock.sh',
+    linuxShFile: 'latch-opera-linux-lock.sh',
   },
   chromium: {
     label: 'Chromium',
     regKey: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Chromium',
+    psPath: 'HKLM:\\SOFTWARE\\Policies\\Chromium',
+    processName: 'chrome',
+    macAppName: 'Chromium',
+    linuxProcessNames: ['chromium', 'chromium-browser'],
+    policyUrl: 'chrome://policy',
     plistName: 'org.chromium.Chromium.plist',
     payloadType: 'org.chromium.Chromium',
     linuxDir: '/etc/chromium/policies/managed',
+    linuxPolicyFile: 'latch-chromium-policy.json',
     regFile: 'latch-chromium-windows-policy.reg',
+    psFile: 'latch-chromium-lock.ps1',
+    macShFile: 'latch-chromium-macos-lock.sh',
+    linuxShFile: 'latch-chromium-linux-lock.sh',
   },
 };
+
+function detectDefaultPolicyOs(): PolicyOs {
+  if (typeof navigator === 'undefined') return 'windows';
+  const hint = `${navigator.platform || ''} ${navigator.userAgent || ''}`;
+  if (/Mac|Darwin/i.test(hint)) return 'macos';
+  if (/Linux|X11/i.test(hint) && !/Android/i.test(hint)) return 'linux';
+  return 'windows';
+}
+
+function encodeUtf16LeWithBom(text: string): Uint8Array {
+  const bytes = new Uint8Array(2 + text.length * 2);
+  bytes[0] = 0xff;
+  bytes[1] = 0xfe;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    bytes[2 + i * 2] = code & 0xff;
+    bytes[2 + i * 2 + 1] = (code >> 8) & 0xff;
+  }
+  return bytes;
+}
+
+function buildPolicyRuleEntry(updateUrl: string): Record<string, string> {
+  return {
+    installation_mode: 'force_installed',
+    update_url: updateUrl,
+  };
+}
+
+function buildWindowsPowerShellScript(
+  targetCfg: { label: string; psPath: string; processName: string; policyUrl: string },
+  extId: string,
+  updateUrl: string,
+  forFile: boolean
+): string {
+  const ruleEntry = buildPolicyRuleEntry(updateUrl);
+  const jsonStr = JSON.stringify({ [extId]: ruleEntry }).replace(/'/g, "''");
+  const lines = [
+    ...(forFile ? ['#Requires -RunAsAdministrator', ''] : []),
+    `$path = "${targetCfg.psPath}"`,
+    `$json = '${jsonStr}'`,
+    '',
+    '# Make sure the key exists',
+    'New-Item -Path $path -Force | Out-Null',
+    '',
+    '# Write the value as a string',
+    'New-ItemProperty -Path $path -Name "ExtensionSettings" -PropertyType String -Value $json -Force | Out-Null',
+    '',
+    '# Verify what was written',
+    '(Get-ItemProperty -Path $path).ExtensionSettings',
+    '',
+    `# Fully close ${targetCfg.label}, including background processes`,
+    `Get-Process ${targetCfg.processName} -ErrorAction SilentlyContinue | Stop-Process -Force`,
+    ...(forFile
+      ? [
+          '',
+          `Write-Host "Done. Reopen ${targetCfg.label} and check ${targetCfg.policyUrl} (Status: OK)." -ForegroundColor Green`,
+        ]
+      : []),
+  ];
+  return lines.join('\r\n');
+}
+
+function buildMacOsPlistXml(extId: string, updateUrl: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>ExtensionSettings</key>
+  <dict>
+    <key>${extId}</key>
+    <dict>
+      <key>installation_mode</key>
+      <string>force_installed</string>
+      <key>update_url</key>
+      <string>${updateUrl}</string>
+    </dict>
+  </dict>
+</dict>
+</plist>`;
+}
+
+function buildMacOsShellScript(
+  targetCfg: ChromiumPolicyConfig,
+  extId: string,
+  updateUrl: string,
+  forFile: boolean
+): string {
+  const plistPath = `/Library/Managed Preferences/${targetCfg.plistName}`;
+  const plistXml = buildMacOsPlistXml(extId, updateUrl);
+  const lines = [
+    ...(forFile ? ['#!/usr/bin/env bash', 'set -euo pipefail', ''] : []),
+    `PLIST_PATH="${plistPath}"`,
+    '',
+    '# Make sure Managed Preferences exists',
+    'sudo mkdir -p "/Library/Managed Preferences"',
+    '',
+    '# Write the policy plist',
+    `sudo tee "$PLIST_PATH" > /dev/null <<'EOF'`,
+    plistXml,
+    'EOF',
+    '',
+    '# Set permissions and refresh macOS preferences cache',
+    'sudo chown root:wheel "$PLIST_PATH"',
+    'sudo chmod 644 "$PLIST_PATH"',
+    'sudo killall cfprefsd 2>/dev/null || true',
+    '',
+    '# Verify what was written',
+    'plutil -p "$PLIST_PATH"',
+    '',
+    `# Quit ${targetCfg.label} so the policy loads on next launch`,
+    `osascript -e 'tell application "${targetCfg.macAppName}" to quit' 2>/dev/null || true`,
+    ...(forFile
+      ? [
+          '',
+          `echo "Done. Reopen ${targetCfg.label} and check ${targetCfg.policyUrl} (Status: OK)."`,
+        ]
+      : []),
+  ];
+  return lines.join('\n');
+}
+
+function buildLinuxShellScript(
+  targetCfg: ChromiumPolicyConfig,
+  extId: string,
+  updateUrl: string,
+  forFile: boolean
+): string {
+  const ruleEntry = buildPolicyRuleEntry(updateUrl);
+  const jsonContent = JSON.stringify({ ExtensionSettings: { [extId]: ruleEntry } }, null, 2);
+  const policyPath = `${targetCfg.linuxDir}/${targetCfg.linuxPolicyFile}`;
+  const closeCmd =
+    targetCfg.linuxProcessNames.map((p) => `pkill -x "${p}" 2>/dev/null`).join(' || ') + ' || true';
+  const lines = [
+    ...(forFile ? ['#!/usr/bin/env bash', 'set -euo pipefail', ''] : []),
+    `POLICY_DIR="${targetCfg.linuxDir}"`,
+    `POLICY_FILE="${policyPath}"`,
+    '',
+    '# Make sure the managed policy folder exists',
+    'sudo mkdir -p "$POLICY_DIR"',
+    '',
+    '# Write the policy JSON',
+    `sudo tee "$POLICY_FILE" > /dev/null <<'EOF'`,
+    jsonContent,
+    'EOF',
+    'sudo chmod 644 "$POLICY_FILE"',
+    '',
+    '# Verify what was written',
+    'cat "$POLICY_FILE"',
+    '',
+    `# Close ${targetCfg.label}, including background processes`,
+    closeCmd,
+    ...(forFile
+      ? [
+          '',
+          `echo "Done. Reopen ${targetCfg.label} and check ${targetCfg.policyUrl} (Status: OK)."`,
+        ]
+      : []),
+  ];
+  return lines.join('\n');
+}
+
+function buildPolicyCommandScript(
+  os: PolicyOs,
+  targetCfg: ChromiumPolicyConfig,
+  extId: string,
+  updateUrl: string,
+  forFile: boolean
+): string {
+  if (os === 'macos') {
+    return buildMacOsShellScript(targetCfg, extId, updateUrl, forFile);
+  }
+  if (os === 'linux') {
+    return buildLinuxShellScript(targetCfg, extId, updateUrl, forFile);
+  }
+  return buildWindowsPowerShellScript(targetCfg, extId, updateUrl, forFile);
+}
+
+function buildPolicyRemoveScript(os: PolicyOs, targetCfg: ChromiumPolicyConfig): string {
+  if (os === 'macos') {
+    const plistPath = `/Library/Managed Preferences/${targetCfg.plistName}`;
+    return [
+      `PLIST_PATH="${plistPath}"`,
+      '',
+      '# Remove the managed policy plist',
+      'sudo rm -f "$PLIST_PATH"',
+      '',
+      '# Refresh macOS preferences cache',
+      'sudo killall cfprefsd 2>/dev/null || true',
+      '',
+      '# Verify it was removed',
+      'test -f "$PLIST_PATH" && echo "Still exists" || echo "Removed."',
+      '',
+      `# Quit ${targetCfg.label} so the change applies on next launch`,
+      `osascript -e 'tell application "${targetCfg.macAppName}" to quit' 2>/dev/null || true`,
+    ].join('\n');
+  }
+  if (os === 'linux') {
+    const policyPath = `${targetCfg.linuxDir}/${targetCfg.linuxPolicyFile}`;
+    const closeCmd =
+      targetCfg.linuxProcessNames.map((p) => `pkill -x "${p}" 2>/dev/null`).join(' || ') + ' || true';
+    return [
+      `POLICY_FILE="${policyPath}"`,
+      '',
+      '# Remove the managed policy JSON',
+      'sudo rm -f "$POLICY_FILE"',
+      '',
+      '# Verify it was removed',
+      'test -f "$POLICY_FILE" && echo "Still exists" || echo "Removed."',
+      '',
+      `# Close ${targetCfg.label}, including background processes`,
+      closeCmd,
+    ].join('\n');
+  }
+  return [
+    `$path = "${targetCfg.psPath}"`,
+    '',
+    '# Remove the ExtensionSettings policy',
+    'Remove-ItemProperty -Path $path -Name "ExtensionSettings" -ErrorAction SilentlyContinue',
+    '',
+    '# Verify it was removed (empty output means removed)',
+    '(Get-ItemProperty -Path $path -ErrorAction SilentlyContinue).ExtensionSettings',
+    '',
+    `# Fully close ${targetCfg.label}, including background processes`,
+    `Get-Process ${targetCfg.processName} -ErrorAction SilentlyContinue | Stop-Process -Force`,
+  ].join('\r\n');
+}
 
 function normalizeExtensionId(raw: string): string {
   const trimmed = raw.trim();
@@ -89,7 +379,7 @@ function generateUuidV4(): string {
   );
 }
 
-function detectDefaultPolicyBrowser(): ChromiumPolicyTarget {
+export function detectDefaultPolicyBrowser(): ChromiumPolicyTarget {
   if (typeof navigator === 'undefined') return 'chrome';
   const ua = navigator.userAgent || '';
   if (/Edg\//i.test(ua)) return 'edge';
@@ -117,7 +407,7 @@ interface SecurityPanelProps {
   onSetMasterPassword: (password: string) => Promise<void>;
   onUpdateAuth: (patch: Partial<AuthConfig>) => void;
   onUpdateSettings: (patch: Partial<SecuritySettings>) => void;
-  onOpenOsLockHelp?: () => void;
+  onOpenOsLockHelp?: (selectedOs?: PolicyOs, selectedBrowser?: ChromiumPolicyTarget) => void;
 }
 
 interface CompactPasswordFieldProps {
@@ -203,7 +493,22 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
   const [sqError, setSqError] = useState<string | null>(null);
   const [extensionIdInput, setExtensionIdInput] = useState('');
   const [policyBrowser, setPolicyBrowser] = useState<ChromiumPolicyTarget>(detectDefaultPolicyBrowser);
+  const [policyOs, setPolicyOs] = useState<PolicyOs>(detectDefaultPolicyOs);
   const [policyError, setPolicyError] = useState<string | null>(null);
+  const [scriptCopied, setScriptCopied] = useState(false);
+  const [removeScriptCopied, setRemoveScriptCopied] = useState(false);
+  const [modalScriptCopied, setModalScriptCopied] = useState(false);
+  const [scriptMode, setScriptMode] = useState<'install' | 'remove'>('install');
+  const [showScriptPreview, setShowScriptPreview] = useState(false);
+
+  useEffect(() => {
+    if (!showScriptPreview) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowScriptPreview(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showScriptPreview]);
 
   const hasMaster = Boolean(auth.masterHash);
   const hasQuestions = auth.securityQuestions && auth.securityQuestions.length > 0;
@@ -247,37 +552,72 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
     return { extId, updateUrl: CHROME_WEBSTORE_UPDATE_URL };
   };
 
+  const handleCopyPolicyScript = async () => {
+    const validated = resolveValidatedPolicyInputs();
+    if (!validated) return;
+    const targetCfg = CHROMIUM_POLICY_TARGETS[policyBrowser];
+    const script = buildPolicyCommandScript(
+      policyOs,
+      targetCfg,
+      validated.extId,
+      validated.updateUrl,
+      false
+    );
+    setScriptMode('install');
+    setRemoveScriptCopied(false);
+    setShowScriptPreview(true);
+    try {
+      await navigator.clipboard.writeText(script);
+      setScriptCopied(true);
+      window.setTimeout(() => setScriptCopied(false), 2000);
+    } catch {
+      setScriptCopied(false);
+    }
+  };
+
+  const handleCopyRemoveScript = async () => {
+    const targetCfg = CHROMIUM_POLICY_TARGETS[policyBrowser];
+    const script = buildPolicyRemoveScript(policyOs, targetCfg);
+    setPolicyError(null);
+    setScriptMode('remove');
+    setScriptCopied(false);
+    setShowScriptPreview(true);
+    try {
+      await navigator.clipboard.writeText(script);
+      setRemoveScriptCopied(true);
+      window.setTimeout(() => setRemoveScriptCopied(false), 2000);
+    } catch {
+      setRemoveScriptCopied(false);
+    }
+  };
+
   const downloadPolicyTemplate = (
-    platform: 'windows' | 'macos-mobileconfig' | 'macos-plist' | 'linux'
+    platform: 'windows-ps1' | 'windows' | 'macos-sh' | 'macos-mobileconfig' | 'macos-plist' | 'linux-sh' | 'linux'
   ) => {
     const validated = resolveValidatedPolicyInputs();
     if (!validated) return;
     const { extId, updateUrl } = validated;
     const targetCfg = CHROMIUM_POLICY_TARGETS[policyBrowser];
-    const isEdge = policyBrowser === 'edge';
-    const ruleEntry = isEdge
-      ? {
-          installation_mode: 'force_installed',
-          update_url: updateUrl,
-          toolbar_state: 'force_shown',
-        }
-      : {
-          installation_mode: 'force_installed',
-          update_url: updateUrl,
-          toolbar_pin: 'force_pinned',
-        };
+    const ruleEntry = buildPolicyRuleEntry(updateUrl);
     const policyObj = { [extId]: ruleEntry };
 
     let filename = 'latch-linux-policy.json';
     let content = '';
-    if (platform === 'windows') {
+    if (platform === 'windows-ps1') {
+      filename = targetCfg.psFile;
+      content = buildWindowsPowerShellScript(targetCfg, extId, updateUrl, true);
+    } else if (platform === 'macos-sh') {
+      filename = targetCfg.macShFile;
+      content = buildMacOsShellScript(targetCfg, extId, updateUrl, true);
+    } else if (platform === 'linux-sh') {
+      filename = targetCfg.linuxShFile;
+      content = buildLinuxShellScript(targetCfg, extId, updateUrl, true);
+    } else if (platform === 'windows') {
       filename = targetCfg.regFile;
       const escapedJson = JSON.stringify(policyObj).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
       content = `Windows Registry Editor Version 5.00\r\n\r\n[${targetCfg.regKey}]\r\n"ExtensionSettings"="${escapedJson}"\r\n`;
     } else if (platform === 'macos-mobileconfig') {
       filename = `latch-${policyBrowser}-policy.mobileconfig`;
-      const toolbarKey = isEdge ? 'toolbar_state' : 'toolbar_pin';
-      const toolbarVal = isEdge ? 'force_shown' : 'force_pinned';
       content = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -293,8 +633,6 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
           <string>force_installed</string>
           <key>update_url</key>
           <string>${updateUrl}</string>
-          <key>${toolbarKey}</key>
-          <string>${toolbarVal}</string>
         </dict>
       </dict>
       <key>PayloadDisplayName</key>
@@ -326,33 +664,18 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
 `;
     } else if (platform === 'macos-plist') {
       filename = targetCfg.plistName;
-      const toolbarKey = isEdge ? 'toolbar_state' : 'toolbar_pin';
-      const toolbarVal = isEdge ? 'force_shown' : 'force_pinned';
-      content = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>ExtensionSettings</key>
-  <dict>
-    <key>${extId}</key>
-    <dict>
-      <key>installation_mode</key>
-      <string>force_installed</string>
-      <key>update_url</key>
-      <string>${updateUrl}</string>
-      <key>${toolbarKey}</key>
-      <string>${toolbarVal}</string>
-    </dict>
-  </dict>
-</dict>
-</plist>
-`;
+      content = `${buildMacOsPlistXml(extId, updateUrl)}\n`;
     } else {
-      filename = 'latch-linux-policy.json';
+      filename = targetCfg.linuxPolicyFile;
       content = JSON.stringify({ ExtensionSettings: policyObj }, null, 2);
     }
 
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const blob =
+      platform === 'windows'
+        ? new Blob([encodeUtf16LeWithBom(content) as BlobPart], {
+            type: 'text/plain;charset=utf-16le',
+          })
+        : new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -969,32 +1292,52 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
 
       {/* 5. OS-Level Extension Removal Lock */}
       <div className="rounded-2xl border border-[var(--latch-border)] bg-[var(--latch-surface)]/90 backdrop-blur-xl p-5 space-y-3.5 text-xs text-[var(--latch-muted)]">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1 flex-1 min-w-[240px]">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-display font-semibold text-base text-[var(--latch-text)]">
               OS-Level Extension Removal Lock
             </h3>
-            <p className="leading-relaxed">
-              Enforce Latch with your browser&rsquo;s <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> OS policy so &ldquo;Remove&rdquo; and the disable toggle stay locked. Inside the installed extension&rsquo;s Settings page, Latch detects its 32-character Store ID automatically; in this web preview, enter your Store Extension ID or URL below.
-            </p>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <LatchSelect<PolicyOs>
+                value={policyOs}
+                options={[
+                  { value: 'windows', label: 'Windows' },
+                  { value: 'macos', label: 'macOS' },
+                  { value: 'linux', label: 'Linux' },
+                ]}
+                onChange={(nextOs) => {
+                  setPolicyOs(nextOs);
+                  setScriptCopied(false);
+                  setRemoveScriptCopied(false);
+                }}
+                ariaLabel="Select operating system for OS policy"
+                menuAlign="right"
+                className="w-[132px] h-[34px] py-0 px-3"
+              />
+              <LatchSelect<ChromiumPolicyTarget>
+                value={policyBrowser}
+                options={[
+                  { value: 'chrome', label: 'Google Chrome' },
+                  { value: 'edge', label: 'Microsoft Edge' },
+                  { value: 'brave', label: 'Brave' },
+                  { value: 'vivaldi', label: 'Vivaldi' },
+                  { value: 'opera', label: 'Opera / Opera GX' },
+                  { value: 'chromium', label: 'Chromium' },
+                ]}
+                onChange={(nextBrowser) => {
+                  setPolicyBrowser(nextBrowser);
+                  setScriptCopied(false);
+                  setRemoveScriptCopied(false);
+                }}
+                ariaLabel="Target Chromium browser for OS policy"
+                menuAlign="right"
+                className="w-[180px] h-[34px] py-0 px-3"
+              />
+            </div>
           </div>
-          <div className="shrink-0">
-            <LatchSelect<ChromiumPolicyTarget>
-              value={policyBrowser}
-              options={[
-                { value: 'chrome', label: 'Google Chrome' },
-                { value: 'edge', label: 'Microsoft Edge' },
-                { value: 'brave', label: 'Brave' },
-                { value: 'vivaldi', label: 'Vivaldi' },
-                { value: 'opera', label: 'Opera / Opera GX' },
-                { value: 'chromium', label: 'Chromium' },
-              ]}
-              onChange={setPolicyBrowser}
-              ariaLabel="Target Chromium browser for OS policy"
-              menuAlign="right"
-              className="w-[180px] h-[34px] py-0 px-3"
-            />
-          </div>
+          <p className="leading-relaxed">
+            Enforce Latch with your browser&rsquo;s <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> OS policy so &ldquo;Remove&rdquo; and the disable toggle stay locked. Inside the installed extension&rsquo;s Settings page, Latch detects its 32-character Store ID automatically; in this web preview, enter your Store Extension ID or URL below.
+          </p>
         </div>
 
         <input
@@ -1019,45 +1362,240 @@ export const SecurityPanel: React.FC<SecurityPanelProps> = ({
         )}
 
         <div className="flex flex-wrap gap-2">
+          {policyOs === 'windows' && (
+            <>
+              <button
+                type="button"
+                onClick={handleCopyPolicyScript}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
+              >
+                {scriptCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{scriptCopied ? 'Copied PowerShell' : 'Copy PowerShell'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadPolicyTemplate('windows-ps1')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                <span>PowerShell (.ps1)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadPolicyTemplate('windows')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Registry (.reg)</span>
+              </button>
+            </>
+          )}
+
+          {policyOs === 'macos' && (
+            <>
+              <button
+                type="button"
+                onClick={handleCopyPolicyScript}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
+              >
+                {scriptCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{scriptCopied ? 'Copied Terminal Script' : 'Copy Terminal Script'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadPolicyTemplate('macos-sh')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                <span>Script (.sh)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadPolicyTemplate('macos-mobileconfig')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Profile (.mobileconfig)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadPolicyTemplate('macos-plist')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Plist (.plist)</span>
+              </button>
+            </>
+          )}
+
+          {policyOs === 'linux' && (
+            <>
+              <button
+                type="button"
+                onClick={handleCopyPolicyScript}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
+              >
+                {scriptCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{scriptCopied ? 'Copied Terminal Script' : 'Copy Terminal Script'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadPolicyTemplate('linux-sh')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                <span>Script (.sh)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadPolicyTemplate('linux')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Policy (policies.json)</span>
+              </button>
+            </>
+          )}
           <button
             type="button"
-            onClick={() => downloadPolicyTemplate('windows')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
+            onClick={handleCopyRemoveScript}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-muted)] hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500 cursor-pointer transition-colors"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>Windows (.reg)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => downloadPolicyTemplate('macos-mobileconfig')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>macOS (.mobileconfig)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => downloadPolicyTemplate('macos-plist')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>macOS (.plist)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => downloadPolicyTemplate('linux')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Linux (policies.json)</span>
+            {removeScriptCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Trash2 className="w-3.5 h-3.5" />}
+            <span>{removeScriptCopied ? 'Copied Remove Script' : 'Copy Remove Script'}</span>
           </button>
         </div>
+
+        {showScriptPreview &&
+          (scriptMode === 'remove' || /^[a-p]{32}$/.test(normalizeExtensionId(extensionIdInput))) &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="policy-script-modal-title"
+              onClick={() => setShowScriptPreview(false)}
+              className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/50 backdrop-blur-md"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[640px] max-h-[85vh] flex flex-col gap-3.5 rounded-2xl border border-[var(--latch-border)] bg-[var(--latch-surface)] p-5 shadow-2xl text-xs text-[var(--latch-muted)]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`w-8 h-8 rounded-xl inline-flex items-center justify-center shrink-0 ${
+                        scriptMode === 'remove'
+                          ? 'bg-red-500/10 text-red-500'
+                          : 'bg-[var(--latch-surface-2)] text-[var(--latch-accent)]'
+                      }`}
+                    >
+                      {scriptMode === 'remove' ? (
+                        <Trash2 className="w-4 h-4" />
+                      ) : (
+                        <Terminal className="w-4 h-4" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <h4
+                        id="policy-script-modal-title"
+                        className="font-display font-semibold text-sm text-[var(--latch-text)] leading-tight"
+                      >
+                        {scriptMode === 'remove'
+                          ? `Remove Policy Script — ${CHROMIUM_POLICY_TARGETS[policyBrowser].label}`
+                          : `${policyOs === 'windows' ? 'PowerShell' : 'Terminal'} Script — ${CHROMIUM_POLICY_TARGETS[policyBrowser].label}`}
+                      </h4>
+                      <p className="text-[11px] text-[var(--latch-muted)] mt-0.5">
+                        {scriptMode === 'remove'
+                          ? policyOs === 'windows'
+                            ? `Copied to clipboard · Run in Windows PowerShell (as Administrator) to remove ${CHROMIUM_POLICY_TARGETS[policyBrowser].label}'s policy`
+                            : policyOs === 'macos'
+                              ? `Copied to clipboard · Run in macOS Terminal (prompts for password) to remove ${CHROMIUM_POLICY_TARGETS[policyBrowser].label}'s policy`
+                              : `Copied to clipboard · Run in Linux Terminal (prompts for sudo) to remove ${CHROMIUM_POLICY_TARGETS[policyBrowser].label}'s policy`
+                          : policyOs === 'windows'
+                            ? `Copied to clipboard · Run in Windows PowerShell (as Administrator) — closes ${CHROMIUM_POLICY_TARGETS[policyBrowser].label} when applied`
+                            : policyOs === 'macos'
+                              ? `Copied to clipboard · Run in macOS Terminal (prompts for password) — quits ${CHROMIUM_POLICY_TARGETS[policyBrowser].label} when applied`
+                              : `Copied to clipboard · Run in Linux Terminal (prompts for sudo) — closes ${CHROMIUM_POLICY_TARGETS[policyBrowser].label} when applied`}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowScriptPreview(false)}
+                    aria-label="Close script popup"
+                    className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[var(--latch-muted)] hover:bg-[var(--latch-surface-2)] hover:text-[var(--latch-text)] cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <pre className="m-0 flex-1 min-h-0 overflow-auto rounded-xl border border-[var(--latch-border)] bg-[var(--latch-surface-2)] p-3.5 font-mono text-[11.5px] leading-relaxed text-[var(--latch-text)] select-all">
+                  <code>
+                    {scriptMode === 'remove'
+                      ? buildPolicyRemoveScript(policyOs, CHROMIUM_POLICY_TARGETS[policyBrowser])
+                      : buildPolicyCommandScript(
+                          policyOs,
+                          CHROMIUM_POLICY_TARGETS[policyBrowser],
+                          normalizeExtensionId(extensionIdInput),
+                          CHROME_WEBSTORE_UPDATE_URL,
+                          false
+                        )}
+                  </code>
+                </pre>
+
+                <div className="flex items-center justify-end gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const targetCfg = CHROMIUM_POLICY_TARGETS[policyBrowser];
+                      const script =
+                        scriptMode === 'remove'
+                          ? buildPolicyRemoveScript(policyOs, targetCfg)
+                          : buildPolicyCommandScript(
+                              policyOs,
+                              targetCfg,
+                              normalizeExtensionId(extensionIdInput),
+                              CHROME_WEBSTORE_UPDATE_URL,
+                              false
+                            );
+                      try {
+                        await navigator.clipboard.writeText(script);
+                        setModalScriptCopied(true);
+                        window.setTimeout(() => setModalScriptCopied(false), 2000);
+                      } catch {}
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--latch-border)] font-medium text-[var(--latch-text)] hover:bg-[var(--latch-surface-2)] cursor-pointer"
+                  >
+                    {modalScriptCopied ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>{modalScriptCopied ? 'Copied' : 'Copy Again'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowScriptPreview(false)}
+                    style={{
+                      backgroundColor: 'var(--latch-accent)',
+                      color: 'var(--latch-accent-fg)',
+                    }}
+                    className="inline-flex items-center px-4 py-2 rounded-full font-semibold cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
 
         {onOpenOsLockHelp && (
           <div className="pt-1 flex items-center justify-between gap-3">
             <button
               type="button"
-              onClick={onOpenOsLockHelp}
+              onClick={() => onOpenOsLockHelp(policyOs, policyBrowser)}
               style={{ color: 'var(--latch-accent)' }}
               className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer"
             >

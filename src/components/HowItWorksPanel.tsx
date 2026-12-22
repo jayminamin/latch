@@ -19,6 +19,11 @@ import {
   SiteRule,
 } from '../types/latch';
 import { LatchSelect } from './LatchSelect';
+import {
+  CHROMIUM_POLICY_TARGETS,
+  ChromiumPolicyTarget,
+  detectDefaultPolicyBrowser,
+} from './SecurityPanel';
 
 type HelpPolicyOs = 'windows' | 'macos' | 'linux';
 
@@ -41,6 +46,8 @@ interface HowItWorksPanelProps {
   backupSnapshot: ConfigBackupSnapshot;
   onImportBackup: (raw: unknown) => { ok: boolean; message: string };
   focusOsLockTrigger?: number;
+  preferredOs?: HelpPolicyOs;
+  preferredBrowser?: ChromiumPolicyTarget;
 }
 
 const USER_GUIDE_STEPS = [
@@ -101,19 +108,44 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
   backupSnapshot,
   onImportBackup,
   focusOsLockTrigger = 0,
+  preferredOs,
+  preferredBrowser,
 }) => {
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
   const osLockSectionRef = useRef<HTMLDivElement | null>(null);
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [selectedPolicyOs, setSelectedPolicyOs] = useState<HelpPolicyOs>(detectDefaultHelpOs);
+  const [selectedPolicyOs, setSelectedPolicyOs] = useState<HelpPolicyOs>(
+    () => preferredOs || detectDefaultHelpOs()
+  );
+  const [selectedPolicyBrowser, setSelectedPolicyBrowser] = useState<ChromiumPolicyTarget>(
+    () => preferredBrowser || detectDefaultPolicyBrowser()
+  );
+
+  const selectedBrowserCfg = CHROMIUM_POLICY_TARGETS[selectedPolicyBrowser];
+  const selectedExtensionsUrl =
+    selectedPolicyBrowser === 'edge'
+      ? 'edge://extensions'
+      : selectedPolicyBrowser === 'brave'
+      ? 'brave://extensions'
+      : selectedPolicyBrowser === 'vivaldi'
+      ? 'vivaldi://extensions'
+      : selectedPolicyBrowser === 'opera'
+      ? 'opera://extensions'
+      : 'chrome://extensions';
 
   useEffect(() => {
     if (focusOsLockTrigger <= 0) return;
+    if (preferredOs) {
+      setSelectedPolicyOs(preferredOs);
+    }
+    if (preferredBrowser) {
+      setSelectedPolicyBrowser(preferredBrowser);
+    }
     const timer = window.setTimeout(() => {
       osLockSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [focusOsLockTrigger]);
+  }, [focusOsLockTrigger, preferredOs, preferredBrowser]);
 
   const handleExportBackup = () => {
     setBackupMsg(null);
@@ -235,49 +267,78 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
         ref={osLockSectionRef}
         className="scroll-mt-6 rounded-2xl border border-[var(--latch-border)] bg-[var(--latch-surface)]/90 backdrop-blur-xl divide-y divide-[var(--latch-border)] text-xs text-[var(--latch-muted)]"
       >
-        <div className="px-6 py-4 flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1 flex-1 min-w-[220px]">
+        <div className="px-6 py-4 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-display font-semibold text-base text-[var(--latch-text)]">
               OS-Level Extension Removal Lock
             </h3>
-            <p className="leading-relaxed">
-              Enforce Latch via your browser&rsquo;s <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> OS policy so Remove and Disable controls stay locked.
-            </p>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <LatchSelect<HelpPolicyOs>
+                value={selectedPolicyOs}
+                options={[
+                  { value: 'windows', label: 'Windows' },
+                  { value: 'macos', label: 'macOS' },
+                  { value: 'linux', label: 'Linux' },
+                ]}
+                onChange={setSelectedPolicyOs}
+                ariaLabel="Select operating system for OS lock instructions"
+                menuAlign="right"
+                className="w-[132px] h-[34px] py-0 px-3"
+              />
+              <LatchSelect<ChromiumPolicyTarget>
+                value={selectedPolicyBrowser}
+                options={[
+                  { value: 'chrome', label: 'Google Chrome' },
+                  { value: 'edge', label: 'Microsoft Edge' },
+                  { value: 'brave', label: 'Brave' },
+                  { value: 'vivaldi', label: 'Vivaldi' },
+                  { value: 'opera', label: 'Opera / Opera GX' },
+                  { value: 'chromium', label: 'Chromium' },
+                ]}
+                onChange={setSelectedPolicyBrowser}
+                ariaLabel="Select browser for OS lock instructions"
+                menuAlign="right"
+                className="w-[180px] h-[34px] py-0 px-3"
+              />
+            </div>
           </div>
-          <div className="shrink-0">
-            <LatchSelect<HelpPolicyOs>
-              value={selectedPolicyOs}
-              options={[
-                { value: 'windows', label: 'Windows' },
-                { value: 'macos', label: 'macOS' },
-                { value: 'linux', label: 'Linux' },
-              ]}
-              onChange={setSelectedPolicyOs}
-              ariaLabel="Select operating system for OS lock instructions"
-              menuAlign="right"
-              className="w-[148px] h-[34px] py-0 px-3"
-            />
-          </div>
+          <p className="leading-relaxed">
+            Enforce Latch via your browser&rsquo;s <strong className="text-[var(--latch-text)] font-medium">ExtensionSettings</strong> OS policy so Remove and Disable controls stay locked.
+          </p>
         </div>
 
         {/* Overview Steps: Download & Verify */}
-        <div className="px-6 py-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-xl bg-[var(--latch-surface-2)]/65 p-4 space-y-1.5 leading-relaxed">
-            <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--latch-accent)' }}>
-              1. Download Policy
+        <div className="px-6 py-4 space-y-3">
+          {selectedPolicyBrowser === 'opera' && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[11.5px] text-amber-600 dark:text-amber-400">
+              Note: Opera / Opera GX does not support Chromium enterprise ExtensionSettings OS policies. Select Google Chrome, Microsoft Edge, Brave, Vivaldi, or Chromium for OS-level removal locking.
             </div>
-            <p>
-              Open <strong className="text-[var(--latch-text)] font-medium">Security</strong>, select your browser, and download the file for your OS. Inside the installed extension, Latch retrieves its 32-character Store ID and update URL automatically.
-            </p>
-          </div>
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-xl bg-[var(--latch-surface-2)]/65 p-4 space-y-1.5 leading-relaxed">
+              <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--latch-accent)' }}>
+                1. Download or Copy Policy
+              </div>
+              <p>
+                Open <strong className="text-[var(--latch-text)] font-medium">Security</strong>, select{' '}
+                <strong className="text-[var(--latch-text)] font-medium">
+                  {selectedPolicyOs === 'macos' ? 'macOS' : selectedPolicyOs === 'linux' ? 'Linux' : 'Windows'}
+                </strong>{' '}
+                and <strong className="text-[var(--latch-text)] font-medium">{selectedBrowserCfg.label}</strong>, then copy the script or download the policy file. Inside the installed extension, Latch retrieves its 32-character Store ID and update URL automatically.
+              </p>
+            </div>
 
-          <div className="rounded-xl bg-[var(--latch-surface-2)]/65 p-4 space-y-1.5 leading-relaxed">
-            <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--latch-accent)' }}>
-              2. Restart &amp; Verify
+            <div className="rounded-xl bg-[var(--latch-surface-2)]/65 p-4 space-y-1.5 leading-relaxed">
+              <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--latch-accent)' }}>
+                2. Restart &amp; Verify
+              </div>
+              <p>
+                After applying, restart {selectedBrowserCfg.label} completely and check{' '}
+                <span className="text-[var(--latch-text)]">{selectedBrowserCfg.policyUrl}</span> (Status:{' '}
+                <strong className="text-[var(--latch-text)] font-medium">OK</strong>). On{' '}
+                <span className="text-[var(--latch-text)]">{selectedExtensionsUrl}</span>, Latch will show &ldquo;Installed by your organization&rdquo;.
+              </p>
             </div>
-            <p>
-              After applying, restart your browser completely and check <span className="text-[var(--latch-text)]">chrome://policy</span> (Status: <strong className="text-[var(--latch-text)] font-medium">OK</strong>). On <span className="text-[var(--latch-text)]">chrome://extensions</span>, Latch will show &ldquo;Installed by your organization&rdquo;.
-            </p>
           </div>
         </div>
 
@@ -285,21 +346,31 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
         {selectedPolicyOs === 'windows' && (
           <div className="px-6 py-4 space-y-2.5 leading-relaxed">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-[var(--latch-text)]">Windows</span>
-              <span className="text-[11px] text-[var(--latch-muted)]">.reg Registry Policy</span>
+              <span className="text-sm font-medium text-[var(--latch-text)]">
+                Windows &middot; {selectedBrowserCfg.label}
+              </span>
+              <span className="text-[11px] text-[var(--latch-muted)]">PowerShell (recommended) or .reg</span>
             </div>
             <div className="rounded-xl bg-[var(--latch-surface-2)]/55 p-3.5 space-y-2">
               <p>
-                <strong className="text-[var(--latch-text)] font-medium">Install:</strong>{' '}
-                Double-click the downloaded <span className="text-[var(--latch-text)]">.reg</span> file to merge it into Registry Editor as Administrator, then restart your browser completely (quit any background tray icon too).
+                <strong className="text-[var(--latch-text)] font-medium">Install (recommended — PowerShell):</strong>{' '}
+                In <strong className="text-[var(--latch-text)] font-medium">Security</strong>, select <span className="text-[var(--latch-text)]">Windows</span> and <span className="text-[var(--latch-text)]">{selectedBrowserCfg.label}</span>, click <span className="text-[var(--latch-text)]">Copy PowerShell</span> (or download <span className="text-[var(--latch-text)]">.ps1</span>), open <strong className="text-[var(--latch-text)] font-medium">PowerShell as Administrator</strong>, and paste &amp; run it. It ensures the registry key exists, writes <span className="text-[var(--latch-text)]">ExtensionSettings</span> as a string, verifies the value, and closes all background {selectedBrowserCfg.label} processes so the policy loads on next launch.
+              </p>
+              <p>
+                <strong className="text-[var(--latch-text)] font-medium">Alternative (.reg):</strong>{' '}
+                Double-click <span className="text-[var(--latch-text)]">{selectedBrowserCfg.regFile}</span> to merge it into Registry Editor as Administrator, then fully quit {selectedBrowserCfg.label} (including any background tray icon) and reopen it.
               </p>
               <p>
                 <strong className="text-[var(--latch-text)] font-medium">Non-domain PCs:</strong>{' '}
-                On non-domain Windows PCs, if Chrome ignores local <span className="text-[var(--latch-text)]">force_installed</span> policies, enroll the browser in free Chrome Enterprise Core.
+                On non-domain Windows PCs, if {selectedBrowserCfg.label} ignores local <span className="text-[var(--latch-text)]">force_installed</span> policies, enroll the browser in free cloud browser management (such as Chrome Enterprise Core).
               </p>
               <p>
                 <strong className="text-[var(--latch-text)] font-medium">Remove later:</strong>{' '}
-                Open <span className="text-[var(--latch-text)]">regedit</span> as Administrator, go to <span className="text-[var(--latch-text)]">HKEY_LOCAL_MACHINE\SOFTWARE\Policies\</span>, delete <span className="text-[var(--latch-text)]">ExtensionSettings</span> under your browser key, and restart.
+                In <strong className="text-[var(--latch-text)] font-medium">PowerShell as Administrator</strong>, run{' '}
+                <code className="rounded bg-[var(--latch-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--latch-text)]">
+                  Remove-ItemProperty -Path &quot;{selectedBrowserCfg.psPath}&quot; -Name &quot;ExtensionSettings&quot; -ErrorAction SilentlyContinue
+                </code>
+                , then fully close and reopen {selectedBrowserCfg.label}.
               </p>
             </div>
           </div>
@@ -308,21 +379,27 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
         {selectedPolicyOs === 'macos' && (
           <div className="px-6 py-4 space-y-2.5 leading-relaxed">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-[var(--latch-text)]">macOS</span>
-              <span className="text-[11px] text-[var(--latch-muted)]">.mobileconfig or .plist</span>
+              <span className="text-sm font-medium text-[var(--latch-text)]">
+                macOS &middot; {selectedBrowserCfg.label}
+              </span>
+              <span className="text-[11px] text-[var(--latch-muted)]">Terminal script, .mobileconfig, or .plist</span>
             </div>
             <div className="rounded-xl bg-[var(--latch-surface-2)]/55 p-3.5 space-y-2">
               <p>
-                <strong className="text-[var(--latch-text)] font-medium">Install (recommended):</strong>{' '}
-                Download <span className="text-[var(--latch-text)]">macOS (.mobileconfig)</span>, double-click it, and install it under <strong className="text-[var(--latch-text)] font-medium">System Settings &rarr; Privacy &amp; Security &rarr; Profiles / Device Management</strong>, then quit and reopen your browser.
+                <strong className="text-[var(--latch-text)] font-medium">Install (recommended &mdash; Terminal):</strong>{' '}
+                In <strong className="text-[var(--latch-text)] font-medium">Security</strong>, select <span className="text-[var(--latch-text)]">macOS</span> and <span className="text-[var(--latch-text)]">{selectedBrowserCfg.label}</span>, click <span className="text-[var(--latch-text)]">Copy Terminal Script</span> (or download <span className="text-[var(--latch-text)]">{selectedBrowserCfg.macShFile}</span>), and paste &amp; run it in <strong className="text-[var(--latch-text)] font-medium">Terminal</strong>. It writes <span className="font-mono text-[11px] text-[var(--latch-text)]">/Library/Managed Preferences/{selectedBrowserCfg.plistName}</span>, refreshes preferences, verifies it with <span className="text-[var(--latch-text)]">plutil</span>, and quits {selectedBrowserCfg.label} so the policy loads on next launch.
               </p>
               <p>
-                <strong className="text-[var(--latch-text)] font-medium">Alternative (.plist):</strong>{' '}
-                Copy the <span className="text-[var(--latch-text)]">.plist</span> to <span className="text-[var(--latch-text)]">/Library/Managed Preferences/</span>, run <span className="text-[var(--latch-text)]">sudo chown root:wheel</span>, <span className="text-[var(--latch-text)]">chmod 644</span>, and <span className="text-[var(--latch-text)]">sudo killall cfprefsd</span>, then restart.
+                <strong className="text-[var(--latch-text)] font-medium">Alternative (.mobileconfig):</strong>{' '}
+                Download <span className="text-[var(--latch-text)]">Profile (.mobileconfig)</span>, double-click it, and install it under <strong className="text-[var(--latch-text)] font-medium">System Settings &rarr; Privacy &amp; Security &rarr; Profiles / Device Management</strong>, then quit and reopen {selectedBrowserCfg.label}.
               </p>
               <p>
                 <strong className="text-[var(--latch-text)] font-medium">Remove later:</strong>{' '}
-                Remove <span className="text-[var(--latch-text)]">Latch Extension Lock Policy</span> in <strong className="text-[var(--latch-text)] font-medium">System Settings &rarr; Profiles</strong> (or remove the <span className="text-[var(--latch-text)]">.plist</span> with <span className="text-[var(--latch-text)]">sudo rm</span> and <span className="text-[var(--latch-text)]">sudo killall cfprefsd</span>) and restart.
+                Remove <span className="text-[var(--latch-text)]">Latch Extension Lock Policy</span> in <strong className="text-[var(--latch-text)] font-medium">System Settings &rarr; Profiles</strong>, or run{' '}
+                <code className="rounded bg-[var(--latch-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--latch-text)]">
+                  sudo rm -f &quot;/Library/Managed Preferences/{selectedBrowserCfg.plistName}&quot; &amp;&amp; sudo killall cfprefsd
+                </code>{' '}
+                in Terminal, then reopen {selectedBrowserCfg.label}.
               </p>
             </div>
           </div>
@@ -331,42 +408,52 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
         {selectedPolicyOs === 'linux' && (
           <div className="px-6 py-4 space-y-2.5 leading-relaxed">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-[var(--latch-text)]">Linux</span>
-              <span className="text-[11px] text-[var(--latch-muted)]">policies.json</span>
+              <span className="text-sm font-medium text-[var(--latch-text)]">
+                Linux &middot; {selectedBrowserCfg.label}
+              </span>
+              <span className="text-[11px] text-[var(--latch-muted)]">Terminal script or policies.json</span>
             </div>
             <div className="rounded-xl bg-[var(--latch-surface-2)]/55 p-3.5 space-y-2.5">
               <p>
-                <strong className="text-[var(--latch-text)] font-medium">Install:</strong>{' '}
-                Copy <span className="text-[var(--latch-text)]">latch-linux-policy.json</span> into your browser&rsquo;s managed policy folder (create with <span className="text-[var(--latch-text)]">sudo mkdir -p</span> if needed), then restart your browser completely:
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
-                <div className="rounded-lg bg-[var(--latch-surface)]/80 px-3 py-2 flex items-center justify-between gap-2">
-                  <span className="font-medium text-[var(--latch-text)]">Google Chrome</span>
-                  <span className="font-mono text-[var(--latch-muted)]">/etc/opt/chrome/policies/managed</span>
-                </div>
-                <div className="rounded-lg bg-[var(--latch-surface)]/80 px-3 py-2 flex items-center justify-between gap-2">
-                  <span className="font-medium text-[var(--latch-text)]">Microsoft Edge</span>
-                  <span className="font-mono text-[var(--latch-muted)]">/etc/opt/edge/policies/managed</span>
-                </div>
-                <div className="rounded-lg bg-[var(--latch-surface)]/80 px-3 py-2 flex items-center justify-between gap-2">
-                  <span className="font-medium text-[var(--latch-text)]">Brave</span>
-                  <span className="font-mono text-[var(--latch-muted)]">/etc/brave/policies/managed</span>
-                </div>
-                <div className="rounded-lg bg-[var(--latch-surface)]/80 px-3 py-2 flex items-center justify-between gap-2">
-                  <span className="font-medium text-[var(--latch-text)]">Vivaldi</span>
-                  <span className="font-mono text-[var(--latch-muted)]">/etc/vivaldi/policies/managed</span>
-                </div>
-                <div className="rounded-lg bg-[var(--latch-surface)]/80 px-3 py-2 flex items-center justify-between gap-2 sm:col-span-2">
-                  <span className="font-medium text-[var(--latch-text)]">Chromium</span>
-                  <span className="font-mono text-[var(--latch-muted)]">/etc/chromium/policies/managed</span>
-                </div>
-              </div>
-              <p className="text-[11px]">
-                Linux folder for Google Chrome: <span className="text-[var(--latch-text)]">/etc/opt/chrome/policies/managed</span> &middot; After applying, restart your browser completely and check <span className="text-[var(--latch-text)]">chrome://policy</span> (Status: <span className="text-[var(--latch-text)]">OK</span>).
+                <strong className="text-[var(--latch-text)] font-medium">Install (recommended &mdash; Terminal):</strong>{' '}
+                In <strong className="text-[var(--latch-text)] font-medium">Security</strong>, select <span className="text-[var(--latch-text)]">Linux</span> and <span className="text-[var(--latch-text)]">{selectedBrowserCfg.label}</span>, click <span className="text-[var(--latch-text)]">Copy Terminal Script</span> (or download <span className="text-[var(--latch-text)]">{selectedBrowserCfg.linuxShFile}</span>), and paste &amp; run it in <strong className="text-[var(--latch-text)] font-medium">Terminal</strong>. It creates <span className="font-mono text-[11px] text-[var(--latch-text)]">{selectedBrowserCfg.linuxDir}</span>, writes &amp; verifies <span className="font-mono text-[11px] text-[var(--latch-text)]">{selectedBrowserCfg.linuxPolicyFile}</span>, and closes {selectedBrowserCfg.label} so the policy loads on next launch.
               </p>
               <p>
+                <strong className="text-[var(--latch-text)] font-medium">Manual alternative (policies.json):</strong>{' '}
+                Copy <span className="text-[var(--latch-text)]">{selectedBrowserCfg.linuxPolicyFile}</span> into{' '}
+                <code className="rounded bg-[var(--latch-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--latch-text)]">
+                  {selectedBrowserCfg.linuxDir}
+                </code>{' '}
+                (create with <span className="text-[var(--latch-text)]">sudo mkdir -p</span> if needed), then restart {selectedBrowserCfg.label} completely and check <span className="text-[var(--latch-text)]">{selectedBrowserCfg.policyUrl}</span> (Status: <span className="text-[var(--latch-text)]">OK</span>).
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+                {(['chrome', 'edge', 'brave', 'vivaldi', 'chromium'] as ChromiumPolicyTarget[]).map((bKey) => {
+                  const cfg = CHROMIUM_POLICY_TARGETS[bKey];
+                  const isActive = selectedPolicyBrowser === bKey;
+                  return (
+                    <div
+                      key={bKey}
+                      className={`rounded-lg px-3 py-2 flex items-center justify-between gap-2 ${
+                        bKey === 'chromium' ? 'sm:col-span-2' : ''
+                      } ${
+                        isActive
+                          ? 'bg-[var(--latch-surface)] ring-1 ring-[var(--latch-accent)]/60'
+                          : 'bg-[var(--latch-surface)]/70'
+                      }`}
+                    >
+                      <span className="font-medium text-[var(--latch-text)]">{cfg.label}</span>
+                      <span className="font-mono text-[var(--latch-muted)]">{cfg.linuxDir}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <p>
                 <strong className="text-[var(--latch-text)] font-medium">Remove later:</strong>{' '}
-                Delete the policy file from that <span className="text-[var(--latch-text)]">policies/managed</span> folder with <span className="text-[var(--latch-text)]">sudo rm</span> and restart your browser.
+                Run{' '}
+                <code className="rounded bg-[var(--latch-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--latch-text)]">
+                  sudo rm -f &quot;{selectedBrowserCfg.linuxDir}/{selectedBrowserCfg.linuxPolicyFile}&quot;
+                </code>{' '}
+                in Terminal and restart {selectedBrowserCfg.label}.
               </p>
             </div>
           </div>
@@ -571,7 +658,7 @@ export const HowItWorksPanel: React.FC<HowItWorksPanelProps> = ({
               {
                 term: 'OS-Level Extension Removal Lock',
                 detail:
-                  'Generates Chromium ExtensionSettings OS policies (.reg, .mobileconfig, .plist, policies.json) for Chrome, Edge, Brave, Vivaldi, and Chromium so store-installed Latch extensions lock Remove and Disable controls.',
+                  'Generates OS-specific Chromium ExtensionSettings scripts and policy files (PowerShell .ps1/.reg for Windows, .sh/.mobileconfig/.plist for macOS, .sh/policies.json for Linux) for Chrome, Edge, Brave, Vivaldi, and Chromium so store-installed Latch extensions lock Remove and Disable controls.',
               },
             ],
           },
